@@ -228,13 +228,13 @@ class MainActivity : Activity() {
         }
     }
 
-    private val netCb = object : IProgressCallback.Stub() {
+    private val recvCb = object : IProgressCallback.Stub() {
         override fun onProgress(current: String, done: Long, total: Long, bytesPerSec: Double) {
-            Native.setNetProgress(true, done, total, bytesPerSec, current)
+            Native.setRecvProgress(true, done, total, bytesPerSec, current)
         }
         override fun onLog(msg: String) { Native.log(msg) }
         override fun onFinish(ok: Boolean, message: String, done: Long, total: Long) {
-            Native.setNetProgress(false, done, total, 0.0, "")
+            Native.setRecvProgress(false, done, total, 0.0, "")
             Native.log((if (ok) "OK     " else "ERR    ") + message)
             if (message.startsWith("Server dihentikan")) {
                 nsdh.unregister()
@@ -513,11 +513,16 @@ class MainActivity : Activity() {
                 val i = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
                 if (i != null) startActivity(i) else Native.log("ERR app Shizuku tidak ditemukan - pasang dari shizuku.rikka.app")
             }
-            "CANCEL", "NET_CANCEL" -> {
-                if (qRun) qCancel = true
+            "FM_CANCEL", "FTP_CANCEL" -> Thread { try { svc?.cancel() } catch (_: Throwable) {} }.start()
+            "APK_CANCEL" -> {
                 synchronized(apkQueue) { apkQueue.clear() }
                 Thread { try { svc?.cancel() } catch (_: Throwable) {} }.start()
             }
+            "NET_CANCEL" -> {
+                if (qRun) qCancel = true
+                Thread { try { svc?.cancel() } catch (_: Throwable) {} }.start()
+            }
+            "RX_CANCEL" -> worker.execute { try { svc?.cancelReceive() } catch (_: Throwable) {} }
 
             "FM" -> fmAction(p[1], p.getOrNull(2))
 
@@ -880,7 +885,7 @@ class MainActivity : Activity() {
         if (recvDir.isEmpty()) { Native.log("ERR pilih folder tujuan dulu"); return }
         try {
             val pin = String.format("%06d", SecureRandom().nextInt(1_000_000))
-            val port = s.listen(recvDir, pin, myName, netCb)
+            val port = s.listen(recvDir, pin, myName, recvCb)
             if (port < 0) return
             val ip = localIp() ?: "?"
             myPort = port
@@ -898,7 +903,7 @@ class MainActivity : Activity() {
         nsdh.unregister()
         myPort = -1; curAddr = ""; curPin = ""
         pushNetInfo()
-        Native.setNetProgress(false, 0, 0, 0.0, "")
+        Native.setRecvProgress(false, 0, 0, 0.0, "")
     }
 
     private fun disconnectPeer(i: Int) {

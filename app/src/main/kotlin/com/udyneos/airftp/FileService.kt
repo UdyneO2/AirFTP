@@ -37,13 +37,17 @@ class FileService : IFileService.Stub() {
         private const val MAX_PIN_FAILS = 5
     }
 
-    @Volatile private var cancelled = false
+    private class CancelFlag { @Volatile var cancelled = false }
+    private val localCancel = CancelFlag()
+    private val sendCancel = CancelFlag()
+    private val recvCancel = CancelFlag()
     @Volatile private var running = false
     @Volatile private var server: ServerSocket? = null
     private val pinFails = AtomicInteger(0)
     @Volatile private var allowBrowse = false
     private val transferLock = ReentrantLock()
-    private val active = Collections.synchronizedSet(HashSet<Socket>())
+    private val sendSockets: MutableSet<Socket> = Collections.synchronizedSet(HashSet<Socket>())
+    private val recvSockets: MutableSet<Socket> = Collections.synchronizedSet(HashSet<Socket>())
 
     override fun destroy() { stopListen(); exitProcess(0) }
 
@@ -67,16 +71,26 @@ class FileService : IFileService.Stub() {
 
     override fun mkdir(path: String): Boolean = try { File(path).mkdirs() } catch (_: Throwable) { false }
 
-    override fun cancel() { cancelled = true; closeActive() }
+    override fun cancel() {
+        if (!running) return
+        localCancel.cancelled = true
+        sendCancel.cancelled = true
+        closeSockets(sendSockets)
+    }
 
-    private fun closeActive() {
-        val list = synchronized(active) { active.toList() }
+    override fun cancelReceive() {
+        recvCancel.cancelled = true
+        closeSockets(recvSockets)
+    }
+
+    private fun closeSockets(set: Set<Socket>) {
+        val list = synchronized(set) { set.toList() }
         list.forEach { try { it.close() } catch (_: Exception) {} }
     }
 
     override fun start(srcs: Array<String>, dsts: Array<String>, move: Boolean, cb: IProgressCallback) {
         if (running) { cb.onFinish(false, "Transfer lain masih berjalan", 0, 0); return }
-        cancelled = false
+        localCancel.cancelled = false
         running = true
         Thread {
             try { runJob(srcs, dsts, move, cb) }
@@ -88,12 +102,12 @@ class FileService : IFileService.Stub() {
     private fun runJob(srcs: Array<String>, dsts: Array<String>, move: Boolean, cb: IProgressCallback) {
         var total = 0L
         for (s in srcs) total += sizeOf(File(s))
-        val job = Job(cb, total)
+        val job = Job(cb, total, localCancel)
         var ok = 0
         var failed = 0
 
         for (i in srcs.indices) {
-            if (cancelled) break
+            if (localCancel.cancelled) break
             val s = File(srcs[i])
             val d = File(dsts[i])
             try {
@@ -117,9 +131,9 @@ class FileService : IFileService.Stub() {
         }
 
         job.emit("", force = true)
-        val msg = if (cancelled) "Dibatalkan: $ok sukses, $failed gagal"
+        val msg = if (localCancel.cancelled) "Dibatalkan: $ok sukses, $failed gagal"
         else "Selesai: $ok sukses, $failed gagal"
-        finish(cb, !cancelled && failed == 0, msg, job.done, total)
+        finish(cb, !localCancel.cancelled && failed == 0, msg, job.done, total)
     }
 
     override fun listen(destDir: String, pin: String, deviceName: String, cb: IProgressCallback): Int {
@@ -143,7 +157,8 @@ class FileService : IFileService.Stub() {
     override fun stopListen() {
         try { server?.close() } catch (_: Exception) {}
         server = null
-        closeActive()
+        recvCancel.cancelled = true
+        closeSockets(recvSockets)
     }
 
     override fun setAllowBrowse(allow: Boolean) { allowBrowse = allow }
@@ -152,13 +167,13 @@ class FileService : IFileService.Stub() {
         log(cb, "Server terima aktif di port ${ss.localPort}, simpan ke ${root.path}")
         while (!ss.isClosed) {
             val s = try { ss.accept() } catch (_: Exception) { break }
-            active.add(s)
+            recvSockets.add(s)
 
             Thread {
                 try { incoming(s, root, pin, name, cb) }
                 catch (_: Throwable) {}
                 finally {
-                    active.remove(s)
+                    recvSockets.remove(s)
                     try { s.close() } catch (_: Exception) {}
                 }
             }.start()
@@ -226,7 +241,7 @@ class FileService : IFileService.Stub() {
             1 -> log(cb, "OK     pairing dengan $shown ($from)")
             2 -> {
                 log(cb, "Pengirim terhubung: $shown ($from)")
-                serverTransfer(out, cb) { receiveSession(inp, out, root, shown, cb) }
+                serverTransfer(out, cb) { receiveSession(inp, out, root, shown, cb, recvCancel) }
             }
             3 -> {
                 try { serveList(inp, out) }
@@ -239,7 +254,7 @@ class FileService : IFileService.Stub() {
                 catch (e: SecurityException) { reply(out, false, "Path ditolak"); log(cb, "ERR ${e.message}"); return }
                 reply(out, true, "OK")
                 log(cb, "$shown mengambil ${files.size} item")
-                serverTransfer(out, cb) { sendSession(inp, out, files, cb, shown) }
+                serverTransfer(out, cb) { sendSession(inp, out, files, cb, shown, recvCancel) }
             }
             5 -> {
                 val destStr = try { inp.readUTF() } catch (e: Throwable) { return }
@@ -250,7 +265,7 @@ class FileService : IFileService.Stub() {
                 if (!dest.isDirectory) { reply(out, false, "Folder tujuan tidak valid"); return }
                 reply(out, true, "OK")
                 log(cb, "$shown mengirim ke ${dest.path}")
-                serverTransfer(out, cb) { receiveSession(inp, out, dest, shown, cb) }
+                serverTransfer(out, cb) { receiveSession(inp, out, dest, shown, cb, recvCancel) }
             }
         }
     }
@@ -258,11 +273,11 @@ class FileService : IFileService.Stub() {
     private fun serverTransfer(out: DataOutputStream, cb: IProgressCallback, block: () -> Outcome) {
         if (!transferLock.tryLock()) { try { reply(out, false, "Perangkat sedang sibuk") } catch (_: Throwable) {}; return }
         try {
-            cancelled = false
+            recvCancel.cancelled = false
             val r = block()
             finish(cb, r.ok, r.msg, r.done, r.total)
         } catch (e: Throwable) {
-            if (cancelled) { log(cb, "ERR sesi dibatalkan"); finish(cb, false, "Sesi dibatalkan", 0, 0) }
+            if (recvCancel.cancelled) { log(cb, "ERR sesi dibatalkan"); finish(cb, false, "Sesi dibatalkan", 0, 0) }
             else { log(cb, "ERR sesi: ${e.message}"); finish(cb, false, "Sesi gagal: ${e.message}", 0, 0) }
         } finally {
             transferLock.unlock()
@@ -292,7 +307,7 @@ class FileService : IFileService.Stub() {
         out.flush()
     }
 
-    private fun receiveSession(inp: DataInputStream, out: DataOutputStream, root: File, label: String, cb: IProgressCallback): Outcome {
+    private fun receiveSession(inp: DataInputStream, out: DataOutputStream, root: File, label: String, cb: IProgressCallback, cancel: CancelFlag): Outcome {
         val count = inp.readInt()
         val total = inp.readLong()
         if (count < 0 || count > 2_000_000 || total < 0) throw IOException("Manifest tidak valid")
@@ -307,9 +322,14 @@ class FileService : IFileService.Stub() {
         }
 
         val offsets = LongArray(list.size)
+        val dests = arrayOfNulls<File>(list.size)
+        val done = BooleanArray(list.size)
         for ((i, e) in list.withIndex()) {
             if (e.dir) continue
-            val p = partFile(targets[i], e.size, e.mtime)
+            val (dst, complete) = destinationFor(targets[i], e)
+            dests[i] = dst
+            if (complete) { done[i] = true; offsets[i] = e.size; continue }
+            val p = partFile(dst, e.size, e.mtime)
             if (p.isFile) {
                 val len = p.length()
                 if (len in 1..e.size) offsets[i] = len else p.delete()
@@ -326,14 +346,20 @@ class FileService : IFileService.Stub() {
         log(cb, "Menerima ${list.size} entri (${fmt(total)})")
         if (resumed > 0) log(cb, "Melanjutkan: ${fmt(resumed)} sudah ada")
 
-        val job = Job(cb, total)
+        val job = Job(cb, total, cancel)
         job.skip(resumed)
         var files = 0
         for ((i, e) in list.withIndex()) {
             val target = targets[i]
             if (e.dir) { target.mkdirs(); continue }
-            target.parentFile?.mkdirs()
-            val part = partFile(target, e.size, e.mtime)
+            if (done[i]) {
+                files++
+                log(cb, "OK     ${e.rel} (sudah ada)")
+                continue
+            }
+            val dst = dests[i] ?: target
+            dst.parentFile?.mkdirs()
+            val part = partFile(dst, e.size, e.mtime)
 
             run {
                 FileOutputStream(part, offsets[i] > 0).use { o ->
@@ -345,11 +371,10 @@ class FileService : IFileService.Stub() {
                         left -= n
                         job.done += n
                         job.emit(e.rel)
-                        if (cancelled) throw InterruptedException("cancel")
+                        if (cancel.cancelled) throw InterruptedException("cancel")
                     }
                 }
             }
-            val dst = uniqueFile(target)
             if (!part.renameTo(dst)) throw IOException("Gagal menyimpan ${e.rel}")
             if (e.mtime > 0) dst.setLastModified(e.mtime)
             files++
@@ -376,7 +401,7 @@ class FileService : IFileService.Stub() {
         return list
     }
 
-    private fun sendSession(inp: DataInputStream, out: DataOutputStream, srcs: List<File>, cb: IProgressCallback, label: String): Outcome {
+    private fun sendSession(inp: DataInputStream, out: DataOutputStream, srcs: List<File>, cb: IProgressCallback, label: String, cancel: CancelFlag): Outcome {
         val list = buildManifest(srcs)
         val total = list.sumOf { it.size }
         val fileCount = list.count { !it.dir }
@@ -389,7 +414,7 @@ class FileService : IFileService.Stub() {
         inp.readUTF()
         val offsets = LongArray(list.size) { inp.readLong() }
 
-        val job = Job(cb, total)
+        val job = Job(cb, total, cancel)
         job.skip(offsets.sum())
         if (offsets.any { it > 0 }) log(cb, "Melanjutkan: ${fmt(offsets.sum())} sudah diterima")
         for ((idx, e) in list.withIndex()) {
@@ -406,7 +431,7 @@ class FileService : IFileService.Stub() {
                     left -= n
                     job.done += n
                     job.emit(e.rel)
-                    if (cancelled) throw InterruptedException("cancel")
+                    if (cancel.cancelled) throw InterruptedException("cancel")
                 }
             }
             log(cb, "OK     ${e.rel}")
@@ -420,9 +445,9 @@ class FileService : IFileService.Stub() {
     private class Conn(val s: Socket, val inp: DataInputStream, val out: DataOutputStream, val peerName: String)
 
     private fun <T> withConn(host: String, port: Int, mode: Int, pin: String, name: String,
-                             connectMs: Int, readMs: Int, block: (Conn) -> T): T {
+                             connectMs: Int, readMs: Int, sockSet: MutableSet<Socket>? = null, block: (Conn) -> T): T {
         val s = Socket()
-        active.add(s)
+        sockSet?.add(s)
         try {
             s.connect(InetSocketAddress(host, port), connectMs)
             s.soTimeout = readMs
@@ -431,7 +456,7 @@ class FileService : IFileService.Stub() {
             val peerName = handshake(inp, out, mode, pin, name)
             return block(Conn(s, inp, out, peerName))
         } finally {
-            active.remove(s)
+            sockSet?.remove(s)
             try { s.close() } catch (_: Exception) {}
         }
     }
@@ -477,24 +502,24 @@ class FileService : IFileService.Stub() {
             catch (t: Throwable) {
                 val busy = t is Rejected && (t.message ?: "").contains("sibuk")
                 val net = t is java.net.SocketException || t is EOFException || t is java.net.SocketTimeoutException
-                if (cancelled || attempt >= maxTry || !(busy || net)) throw t
+                if (sendCancel.cancelled || attempt >= maxTry || !(busy || net)) throw t
                 log(cb, "Koneksi terputus (${t.message ?: t.javaClass.simpleName}), mencoba lanjut $attempt/${maxTry - 1}...")
                 var waited = 0L
-                while (waited < 3000L * attempt && !cancelled) { Thread.sleep(250); waited += 250 }
-                if (cancelled) throw t
+                while (waited < 3000L * attempt && !sendCancel.cancelled) { Thread.sleep(250); waited += 250 }
+                if (sendCancel.cancelled) throw t
                 attempt++
             }
         }
     }
 
-    private fun startClient(cb: IProgressCallback, block: () -> Unit) {
+    private fun startClient(cancel: CancelFlag, cb: IProgressCallback, block: () -> Unit) {
         if (running) { cb.onFinish(false, "Transfer lain masih berjalan", 0, 0); return }
-        cancelled = false
+        cancel.cancelled = false
         running = true
         Thread {
             try { block() }
             catch (t: Throwable) {
-                if (cancelled) { log(cb, "ERR dibatalkan"); finish(cb, false, "Dibatalkan", 0, 0) }
+                if (cancel.cancelled) { log(cb, "ERR dibatalkan"); finish(cb, false, "Dibatalkan", 0, 0) }
                 else {
                     log(cb, "ERR ${t.message}")
                     val resumable = t is java.net.SocketException || t is EOFException || t is java.net.SocketTimeoutException
@@ -505,31 +530,31 @@ class FileService : IFileService.Stub() {
     }
 
     override fun send(host: String, port: Int, pin: String, deviceName: String, srcs: Array<String>, cb: IProgressCallback) =
-        startClient(cb) { doSend(host, port, pin, deviceName, srcs, null, cb) }
+        startClient(sendCancel, cb) { doSend(host, port, pin, deviceName, srcs, null, cb) }
 
     override fun push(host: String, port: Int, pin: String, deviceName: String, srcs: Array<String>,
                       remoteDir: String, cb: IProgressCallback) =
-        startClient(cb) { doSend(host, port, pin, deviceName, srcs, remoteDir, cb) }
+        startClient(sendCancel, cb) { doSend(host, port, pin, deviceName, srcs, remoteDir, cb) }
 
     private fun doSend(host: String, port: Int, pin: String, name: String, srcs: Array<String>, remoteDir: String?, cb: IProgressCallback) {
         withResume(cb) {
-          withConn(host, port, if (remoteDir == null) 2 else 5, pin, name, 8000, 60_000) { c ->
+          withConn(host, port, if (remoteDir == null) 2 else 5, pin, name, 8000, 60_000, sendSockets) { c ->
             log(cb, "OK     terautentikasi ke ${c.peerName}")
             if (remoteDir != null) {
                 c.out.writeUTF(remoteDir); c.out.flush()
                 if (c.inp.readByte().toInt() != 1) throw Rejected("Ditolak penerima: ${c.inp.readUTF()}")
                 c.inp.readUTF()
             }
-            val r = sendSession(c.inp, c.out, srcs.map { File(it) }, cb, c.peerName)
+            val r = sendSession(c.inp, c.out, srcs.map { File(it) }, cb, c.peerName, sendCancel)
             finish(cb, r.ok, r.msg, r.done, r.total)
           }
         }
     }
 
     override fun pull(host: String, port: Int, pin: String, deviceName: String, remotePaths: Array<String>,
-                      destDir: String, cb: IProgressCallback) = startClient(cb) {
+                      destDir: String, cb: IProgressCallback) = startClient(sendCancel, cb) {
         withResume(cb) {
-         withConn(host, port, 4, pin, deviceName, 8000, 60_000) { c ->
+         withConn(host, port, 4, pin, deviceName, 8000, 60_000, sendSockets) { c ->
             log(cb, "OK     terautentikasi ke ${c.peerName}")
             c.out.writeInt(remotePaths.size)
             remotePaths.forEach { c.out.writeUTF(it) }
@@ -539,7 +564,7 @@ class FileService : IFileService.Stub() {
             val dest = File(destDir)
             dest.mkdirs()
             if (!dest.isDirectory) throw IOException("Folder tujuan tidak valid")
-            val r = receiveSession(c.inp, c.out, dest, c.peerName, cb)
+            val r = receiveSession(c.inp, c.out, dest, c.peerName, cb, sendCancel)
             finish(cb, r.ok, r.msg, r.done, r.total)
          }
         }
@@ -560,7 +585,7 @@ class FileService : IFileService.Stub() {
     override fun pathSize(path: String): Long = try { sizeOf(File(path)) } catch (_: Throwable) { 0L }
 
     override fun deletePaths(paths: Array<String>, trashDir: String, cb: IProgressCallback) =
-        startClient(cb) { doDelete(paths, trashDir, cb) }
+        startClient(localCancel, cb) { doDelete(paths, trashDir, cb) }
 
     private fun doDelete(paths: Array<String>, trashDir: String, cb: IProgressCallback) {
         var ok = 0
@@ -570,7 +595,7 @@ class FileService : IFileService.Stub() {
         val bin = if (trashDir.isEmpty()) null else File(trashDir, stamp)
         val origin = StringBuilder()
         for ((i, p) in paths.withIndex()) {
-            if (cancelled) break
+            if (localCancel.cancelled) break
             val f = File(p)
             try {
                 cb.onProgress(f.name, i.toLong(), total, 0.0)
@@ -582,7 +607,7 @@ class FileService : IFileService.Stub() {
                     bin!!.mkdirs()
                     val target = uniqueFile(File(bin, f.name))
                     if (!f.renameTo(target)) {
-                        Job(cb, 0).copy(f, target)
+                        Job(cb, 0, localCancel).copy(f, target)
                         if (!f.deleteRecursively()) throw IOException("salinan ke sampah ok, asli tidak terhapus")
                     }
                     origin.append(target.name).append('\t').append(p).append('\n')
@@ -596,11 +621,11 @@ class FileService : IFileService.Stub() {
         }
         if (bin != null && origin.isNotEmpty()) try { File(bin, ".asal.txt").writeText(origin.toString()) } catch (_: Throwable) {}
         cb.onProgress("", ok.toLong() + failed, total, 0.0)
-        finish(cb, !cancelled && failed == 0,
-            (if (cancelled) "Dibatalkan: " else "Selesai: ") + "$ok dihapus, $failed gagal", ok.toLong() + failed, total)
+        finish(cb, !localCancel.cancelled && failed == 0,
+            (if (localCancel.cancelled) "Dibatalkan: " else "Selesai: ") + "$ok dihapus, $failed gagal", ok.toLong() + failed, total)
     }
 
-    override fun backupXapk(jobs: Array<String>, cb: IProgressCallback) = startClient(cb) { doXapk(jobs, cb) }
+    override fun backupXapk(jobs: Array<String>, cb: IProgressCallback) = startClient(localCancel, cb) { doXapk(jobs, cb) }
 
     override fun installApk(paths: Array<String>, cb: IProgressCallback) {
         Thread {
@@ -628,9 +653,9 @@ class FileService : IFileService.Stub() {
         }.start()
     }
 
-    override fun unzip(zip: String, destDir: String, cb: IProgressCallback) = startClient(cb) { doUnzip(zip, destDir, cb) }
-    override fun installBundle(path: String, cb: IProgressCallback) = startClient(cb) { doInstallBundle(path, cb) }
-    override fun zip(srcs: Array<String>, outZip: String, cb: IProgressCallback) = startClient(cb) { doZip(srcs, outZip, cb) }
+    override fun unzip(zip: String, destDir: String, cb: IProgressCallback) = startClient(localCancel, cb) { doUnzip(zip, destDir, cb) }
+    override fun installBundle(path: String, cb: IProgressCallback) = startClient(localCancel, cb) { doInstallBundle(path, cb) }
+    override fun zip(srcs: Array<String>, outZip: String, cb: IProgressCallback) = startClient(localCancel, cb) { doZip(srcs, outZip, cb) }
 
     private val abiNames = listOf("arm64_v8a", "armeabi_v7a", "armeabi", "x86_64", "x86", "mips64", "mips")
     private val densityDpi = mapOf("ldpi" to 120, "mdpi" to 160, "tvdpi" to 213, "hdpi" to 240,
@@ -699,7 +724,7 @@ class FileService : IFileService.Stub() {
                 it.name.startsWith("Android/obb/") || it.name.startsWith("Android/data/")
             }
             val total = apks.sumOf { it.size } + extras.sumOf { it.size }
-            val job = Job(cb, total)
+            val job = Job(cb, total, localCancel)
             log(cb, "Memasang ${File(path).name}: ${apks.size} APK" + if (extras.isNotEmpty()) ", ${extras.size} berkas OBB/data" else "")
 
             val (c1, o1) = runPm(listOf("install-create", "-r"))
@@ -707,7 +732,7 @@ class FileService : IFileService.Stub() {
             if (c1 != 0 || sid == null) throw IOException("sesi pemasangan gagal: ${o1.lines().lastOrNull() ?: "kode $c1"}")
             try {
                 for ((i, e) in apks.withIndex()) {
-                    if (cancelled) throw InterruptedException("cancel")
+                    if (localCancel.cancelled) throw InterruptedException("cancel")
                     val label = "${i}_" + e.name.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_")
                     val (c, o) = runPm(listOf("install-write", "-S", e.size.toString(), sid, label, "-")) { os ->
                         zf.getInputStream(e).use { ins ->
@@ -717,7 +742,7 @@ class FileService : IFileService.Stub() {
                                 os.write(job.buf, 0, n)
                                 job.done += n
                                 job.emit(e.name.substringAfterLast('/'))
-                                if (cancelled) throw InterruptedException("cancel")
+                                if (localCancel.cancelled) throw InterruptedException("cancel")
                             }
                         }
                     }
@@ -735,7 +760,7 @@ class FileService : IFileService.Stub() {
             val androidRoot = File("/sdcard/Android").canonicalFile
             var copied = 0
             for (e in extras) {
-                if (cancelled) throw InterruptedException("cancel")
+                if (localCancel.cancelled) throw InterruptedException("cancel")
                 val dst = File("/sdcard", e.name).canonicalFile
                 if (!dst.path.startsWith(androidRoot.path + "/")) { log(cb, "ERR lewati ${e.name}: path tidak aman"); continue }
                 dst.parentFile?.mkdirs()
@@ -747,7 +772,7 @@ class FileService : IFileService.Stub() {
                             o.write(job.buf, 0, n)
                             job.done += n
                             job.emit(dst.name)
-                            if (cancelled) throw InterruptedException("cancel")
+                            if (localCancel.cancelled) throw InterruptedException("cancel")
                         }
                     }
                 }
@@ -774,7 +799,7 @@ class FileService : IFileService.Stub() {
         try {
             java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(FileOutputStream(out))).use { zo ->
                 fun add(f: File, name: String) {
-                    if (cancelled) throw InterruptedException("cancel")
+                    if (localCancel.cancelled) throw InterruptedException("cancel")
                     if (f.canonicalPath == outCanon) return
                     if (f.isDirectory) {
                         zo.putNextEntry(java.util.zip.ZipEntry("$name/"))
@@ -824,7 +849,7 @@ class FileService : IFileService.Stub() {
             var last = 0L
             val buf = ByteArray(1 shl 16)
             for (e in entries) {
-                if (cancelled) throw InterruptedException("cancel")
+                if (localCancel.cancelled) throw InterruptedException("cancel")
                 val out = File(target, e.name)
                 if (!out.canonicalPath.startsWith(root + File.separator) && out.canonicalPath != root)
                     throw IOException("entri tidak aman: ${e.name}")
@@ -866,11 +891,11 @@ class FileService : IFileService.Stub() {
             if (x.obb) total += extraFiles("obb", pk).sumOf { it.length() }
             if (x.data) total += extraFiles("data", pk).sumOf { it.length() }
         }
-        val job = Job(cb, total)
+        val job = Job(cb, total, localCancel)
         var ok = 0
         var failed = 0
         for (x in parsed) {
-            if (cancelled) break
+            if (localCancel.cancelled) break
             val pkg = x.j.getJSONObject("manifest").getString("package_name")
             var tmp: File? = null
             try {
@@ -921,8 +946,8 @@ class FileService : IFileService.Stub() {
             }
         }
         job.emit("", force = true)
-        finish(cb, !cancelled && failed == 0,
-            (if (cancelled) "Dibatalkan: " else "Selesai: ") + "$ok XAPK dibuat, $failed gagal", job.done, total)
+        finish(cb, !localCancel.cancelled && failed == 0,
+            (if (localCancel.cancelled) "Dibatalkan: " else "Selesai: ") + "$ok XAPK dibuat, $failed gagal", job.done, total)
     }
 
     private fun extraFiles(kind: String, pkg: String): List<File> =
@@ -937,7 +962,7 @@ class FileService : IFileService.Stub() {
                 z.write(job.buf, 0, n)
                 job.done += n
                 job.emit(f.name)
-                if (cancelled) throw InterruptedException("cancel")
+                if (localCancel.cancelled) throw InterruptedException("cancel")
             }
         }
         z.closeEntry()
@@ -980,6 +1005,28 @@ class FileService : IFileService.Stub() {
         return f
     }
 
+    // File dianggap sudah lengkap bila nama, ukuran, dan waktu ubahnya cocok.
+    private fun matchesEntry(f: File, e: Ent): Boolean {
+        if (!f.isFile || f.length() != e.size) return false
+        if (e.mtime <= 0) return true
+        return kotlin.math.abs(f.lastModified() - e.mtime) <= 2000L
+    }
+
+    // Pakai file yang sudah lengkap lewat resume; bila tidak ada, pakai nama kosong berikutnya.
+    private fun destinationFor(target: File, e: Ent): Pair<File, Boolean> {
+        if (matchesEntry(target, e)) return target to true
+        if (!target.exists()) return target to false
+        val base = target.nameWithoutExtension
+        val ext = target.extension.let { if (it.isEmpty()) "" else ".$it" }
+        var n = 1
+        while (true) {
+            val c = File(target.parentFile, "$base ($n)$ext")
+            if (matchesEntry(c, e)) return c to true
+            if (!c.exists()) return c to false
+            n++
+        }
+    }
+
     private fun uniqueFile(f: File): File {
         if (!f.exists()) return f
         val base = f.nameWithoutExtension
@@ -1008,7 +1055,7 @@ class FileService : IFileService.Stub() {
         try { cb.onFinish(ok, msg, done, total) } catch (_: Throwable) {}
     }
 
-    private inner class Job(val cb: IProgressCallback, val total: Long) {
+    private inner class Job(val cb: IProgressCallback, val total: Long, val cancel: CancelFlag) {
         var done = 0L
         private var lastEmit = 0L
         private var lastDone = 0L
@@ -1033,7 +1080,7 @@ class FileService : IFileService.Stub() {
         }
 
         fun copy(src: File, dst: File) {
-            if (cancelled) throw InterruptedException("cancel")
+            if (cancel.cancelled) throw InterruptedException("cancel")
             if (src.isDirectory) {
                 dst.mkdirs()
                 src.listFiles()?.forEach { copy(it, File(dst, it.name)) }
@@ -1049,7 +1096,7 @@ class FileService : IFileService.Stub() {
                             out.write(buf, 0, n)
                             done += n
                             emit(src.name)
-                            if (cancelled) throw InterruptedException("cancel")
+                            if (cancel.cancelled) throw InterruptedException("cancel")
                         }
                     }
                 }

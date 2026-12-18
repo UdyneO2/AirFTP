@@ -151,6 +151,7 @@ class ShellFallback private constructor(
     override fun unzip(zip: String, destDir: String, cb: IProgressCallback) { call(20, zip, destDir, cb) }
     override fun installBundle(path: String, cb: IProgressCallback) { call(22, path, cb) }
     override fun zip(srcs: Array<String>, outZip: String, cb: IProgressCallback) { call(21, srcs, outZip, cb) }
+    override fun cancelReceive() { call(23) }
 
     override fun destroy() {
         try { call(0) } catch (_: Throwable) {}

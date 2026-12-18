@@ -39,6 +39,7 @@ object Native {
     @JvmStatic external fun setNetInfo(addr: String, pin: String, recvDir: String, listening: Boolean, paired: String)
     @JvmStatic external fun setSendList(names: Array<String>, sizes: LongArray)
     @JvmStatic external fun setNetProgress(busy: Boolean, done: Long, total: Long, speed: Double, cur: String)
+    @JvmStatic external fun setRecvProgress(busy: Boolean, done: Long, total: Long, speed: Double, cur: String)
 
     @JvmStatic external fun setPane(
         idx: Int, path: String, remote: Boolean, err: String,

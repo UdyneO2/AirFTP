@@ -94,6 +94,10 @@ struct State {
     long long netDone = 0, netTotal = 0;
     double netSpeed = 0;
     std::string netCur;
+    bool rxBusy = false;
+    long long rxDone = 0, rxTotal = 0;
+    double rxSpeed = 0;
+    std::string rxCur;
 
     Pane pane[2];
     int active = 0;
@@ -1251,7 +1255,7 @@ void drawFiles() {
     fmContextMenu(busy);
 
     if (S.mBusy) {
-        if (Btn(T("BATALKAN##fm"), ImVec2(-FLT_MIN, 44.f * d))) act("CANCEL");
+        if (Btn(T("BATALKAN##fm"), ImVec2(-FLT_MIN, 44.f * d))) act("FM_CANCEL");
     }
     progressBlock(S.mBusy, S.mDone, S.mTotal, S.mSpeed, S.mCur);
 }
@@ -1322,7 +1326,7 @@ void drawApk() {
         }
         ImGui::EndDisabled();
     } else {
-        if (Btn(T("BATALKAN##apk"), ImVec2(-FLT_MIN, 54.f * d))) act("CANCEL");
+        if (Btn(T("BATALKAN##apk"), ImVec2(-FLT_MIN, 54.f * d))) act("APK_CANCEL");
     }
     progressBlock(S.aBusy, S.aDone, S.aTotal, S.aSpeed, S.aCur);
 }
@@ -1410,6 +1414,10 @@ void drawNet() {
             }
         }
     }
+    if (S.rxBusy) {
+        progressBlock(S.rxBusy, S.rxDone, S.rxTotal, S.rxSpeed, S.rxCur);
+        if (Btn(T("BATALKAN##rx"), ImVec2(-FLT_MIN, 56.f * d))) act("RX_CANCEL");
+    }
 
     Heading(T("Perangkat aktif"));
     if (Btn(T("Segarkan"))) act("NET_SCAN");
@@ -1430,7 +1438,7 @@ void drawNet() {
     }
 
     if (!S.targets.empty()) {
-        Heading(T("Terhubung"));
+        Heading(T("Kirim"));
         ImGui::BeginDisabled(S.netBusy);
         int selected = 0, failed = 0;
         for (int i = 0; i < (int)S.targets.size(); i++) {
@@ -1623,7 +1631,7 @@ void drawFtp() {
         ImGui::EndDisabled();
         ImGui::PopStyleColor(2);
     } else {
-        if (Btn(T("BATALKAN##ftp"), ImVec2(-FLT_MIN, 54.f * d))) act("CANCEL");
+        if (Btn(T("BATALKAN##ftp"), ImVec2(-FLT_MIN, 54.f * d))) act("FTP_CANCEL");
     }
     progressBlock(S.fBusy, S.fDone, S.fTotal, S.fSpeed, S.fCur);
 }
@@ -2453,6 +2461,13 @@ JNIEXPORT void JNICALL Java_com_udyneos_airftp_Native_setNetProgress(JNIEnv* e, 
     std::string c = js(e, cur);
     std::lock_guard<std::mutex> lk(S.mu);
     S.netBusy = busy; S.netDone = done; S.netTotal = total; S.netSpeed = speed; S.netCur = c;
+}
+
+JNIEXPORT void JNICALL Java_com_udyneos_airftp_Native_setRecvProgress(JNIEnv* e, jclass, jboolean busy, jlong done,
+                                                                   jlong total, jdouble speed, jstring cur) {
+    std::string c = js(e, cur);
+    std::lock_guard<std::mutex> lk(S.mu);
+    S.rxBusy = busy; S.rxDone = done; S.rxTotal = total; S.rxSpeed = speed; S.rxCur = c;
 }
 
 JNIEXPORT void JNICALL Java_com_udyneos_airftp_Native_setBrowser(JNIEnv* e, jclass, jboolean open, jint purpose,

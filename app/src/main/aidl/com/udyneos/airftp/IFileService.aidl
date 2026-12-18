@@ -32,4 +32,5 @@ interface IFileService {
     void unzip(String zip, String destDir, IProgressCallback cb) = 20;
     void installBundle(String path, IProgressCallback cb) = 22;
     void zip(in String[] srcs, String outZip, IProgressCallback cb) = 21;
+    void cancelReceive() = 23;
 }
