@@ -140,7 +140,7 @@ pub static EN: &[(&str, &str)] = &[
     ("Ngirim: Berbagi aplikasi dengan mudah", "Ngirim: Share apps with ease"),
     ("Kirim lewat Wi-Fi, kelola dua folder sekaligus, dan backup aplikasi ke XAPK, semuanya dalam satu app.", "Send over Wi-Fi, manage two folders side by side, and back up apps to XAPK, all in one app."),
     ("Versi %s", "Version %s"),
-    ("Dibuat oleh UdyneO2. Dibangun dengan Dear ImGui, Shizuku API, dan Kotlin.", "Made by UdyneO2. Built with Dear ImGui, the Shizuku API, and Kotlin."),
+    ("Dibuat oleh UdyneO2. Dibangun dengan egui, Shizuku API, dan Kotlin.", "Made by UdyneO2. Built with egui, the Shizuku API, and Kotlin."),
     ("Riwayat perubahan", "Changelog"),
     ("Batasan yang diketahui", "Known limitations"),
     ("Pilih file / folder untuk dikirim", "Choose files / folders to send"),

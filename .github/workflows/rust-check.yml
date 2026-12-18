@@ -1,0 +1,44 @@
+name: Rust check
+
+on:
+  push:
+    branches: [rust]
+    paths:
+      - 'rust/**'
+      - 'app/src/main/kotlin/com/udyneos/airftp/Native.kt'
+      - 'app/build.gradle.kts'
+      - '.github/workflows/rust-check.yml'
+  pull_request:
+    paths:
+      - 'rust/**'
+      - 'app/src/main/kotlin/com/udyneos/airftp/Native.kt'
+      - 'app/build.gradle.kts'
+      - '.github/workflows/rust-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  jni-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Tes workspace Rust
+        run: cargo test --workspace --manifest-path rust/Cargo.toml --locked
+
+      - name: Cek tipe target Android
+        run: |
+          cargo check --manifest-path rust/Cargo.toml --locked --target aarch64-linux-android -p airftp-native
+          cargo check --manifest-path rust/Cargo.toml --locked --target armv7-linux-androideabi -p airftp-native
+
+      - name: Build libairftp.so untuk pemeriksaan simbol
+        run: cargo build --manifest-path rust/Cargo.toml --locked -p airftp-native
+
+      - name: Verifikasi kontrak JNI dan audit repo
+        run: python3 rust/scripts/verify_jni.py

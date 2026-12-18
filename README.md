@@ -183,6 +183,16 @@ Butuh JDK 17, Android SDK, NDK, Rust (stable) dengan target `aarch64-linux-andro
 `cargo ndk` otomatis lewat task `cargoBuild` dan menaruh `libairftp.so` di `app/build/rustJniLibs`.
 Tidak ada lagi lapisan C++ atau CMake.
 
+Setelah build native, jalankan pemeriksaan kontrak JNI (nama fungsi, signature, simbol `.so`, ABI, dan audit repo):
+
+```
+python3 rust/scripts/verify_jni.py
+```
+
+Skrip mencari `libairftp.so` di `app/build/rustJniLibs` atau `rust/target`, dan bisa juga diberi berkas
+tersendiri dengan `--so`. Workflow `.github/workflows/rust-check.yml` menjalankan tes, cek tipe Android,
+dan pemeriksaan ini otomatis.
+
 PC (persiapan UI):
 
 ```
