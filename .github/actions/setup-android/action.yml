@@ -1,5 +1,5 @@
 name: Setup Android toolchain
-description: JDK 17, Android SDK + NDK + CMake, dan Gradle 8.9 (dengan cache)
+description: JDK 17, Android SDK + NDK, Rust targets + cargo-ndk, dan Gradle 8.9 (dengan cache)
 runs:
   using: composite
   steps:
@@ -9,7 +9,13 @@ runs:
         java-version: '17'
     - uses: android-actions/setup-android@v3
       with:
-        packages: 'platform-tools platforms;android-34 build-tools;34.0.0 cmake;3.22.1 ndk;26.1.10909125'
+        packages: 'platform-tools platforms;android-34 build-tools;34.0.0 ndk;26.1.10909125'
+    - uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: aarch64-linux-android,armv7-linux-androideabi
+    - name: Pasang cargo-ndk
+      shell: bash
+      run: cargo install cargo-ndk --locked
     - uses: gradle/actions/setup-gradle@v4
       with:
         gradle-version: '8.9'

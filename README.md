@@ -57,16 +57,26 @@ Ada usul atau bug? Buka issue di repo.
 
 ## Menambah bahasa
 
-Semua terjemahan ada di `app/src/main/cpp/i18n.cpp`. Teks sumbernya bahasa Indonesia; tiap bahasa
-punya satu tabel pasangan `{indonesia, terjemahan}`.
+Semua terjemahan ada di `rust/airftp-core/src/i18n_table.rs` (tabel `EN`). Teks sumbernya bahasa
+Indonesia; tiap bahasa punya satu tabel pasangan `(indonesia, terjemahan)`.
 
-1. Salin tabel `kEn`, ganti namanya (misal `kEs`), lalu terjemahkan kolom kedua. Teks tak ditemukan
-   akan tampil dalam bahasa Indonesia, jadi tabel boleh diisi bertahap.
-2. Daftarkan di `kLangs` dengan kode bahasa dan nama yang tampil, misalnya `{"es", "Espanol", kEs, sizeof(kEs) / sizeof(kEs[0])}`.
-3. Bahasa baru otomatis muncul di Pengaturan > Bahasa dan dipakai bila bahasa sistem cocok.
+1. Salin tabel `EN` di berkas baru (misal `i18n_table_es.rs`), ganti namanya menjadi `ES`, lalu
+   terjemahkan elemen kedua. Teks tak ditemukan akan tampil dalam bahasa Indonesia, jadi tabel boleh
+   diisi bertahap.
+2. Daftarkan tabel itu di `rust/airftp-core/src/i18n.rs`: tambahkan `mod i18n_table_es;`, masukkan
+   kode bahasa dan nama ke `LANGS` (misal `LangInfo { code: "es", name: "Espanol" }`), lalu muat
+   tabelnya di `load()` untuk kode tersebut.
+3. Bahasa baru otomatis muncul di Pengaturan > Bahasa (Android dan PC) dan dipakai bila bahasa
+   sistem cocok.
 
 Pola dengan `*` (misal `Pembaruan *`) menangkap bagian dinamis; di terjemahan ditulis `{1}`, `{2}`, dst.
 Untuk sekarang hanya aksara Latin, karena font bawaan antarmuka belum memuat aksara lain.
+
+## Struktur Rust
+
+- `rust/airftp-core`: tabel bahasa, pembuat QR, model data UI, dan pemformat teks. Dipakai bersama Android dan PC.
+- `rust/airftp-native`: pustaka native Android (`cdylib`, nama `libairftp.so`) berisi UI egui, renderer OpenGL ES 3, dan seluruh fungsi JNI yang dipanggil Kotlin.
+- `rust/airftp-pc`: aplikasi desktop egui/eframe.
 
 ## Persyaratan
 
@@ -76,7 +86,8 @@ Untuk sekarang hanya aksara Latin, karena font bawaan antarmuka belum memuat aks
 
 ## Kredit dan sumber
 
-- [Dear ImGui](https://github.com/ocornut/imgui) oleh Omar Cornut, lisensi MIT. Dipakai untuk seluruh antarmuka.
+- [egui](https://github.com/emilk/egui), eframe, dan egui_glow oleh Emil Ernerfeldt dkk., lisensi MIT / Apache-2.0. Dipakai untuk antarmuka Android dan PC.
+- [jni-rs](https://github.com/jni-rs/jni-rs) (MIT / Apache-2.0) untuk jembatan Kotlin-Rust di Android.
 - [Shizuku](https://github.com/RikkaApps/Shizuku) dan Shizuku-API oleh RikkaApps, lisensi Apache 2.0. Dasar akses file tanpa root.
 - [ZXing](https://github.com/zxing/zxing) dan [zxing-android-embedded](https://github.com/journeyapps/zxing-android-embedded) oleh JourneyApps, lisensi Apache 2.0. Dipakai untuk pemindai QR.
 - [Source Sans 3](https://github.com/adobe-fonts/source-sans) oleh Adobe, lisensi SIL Open Font License 1.1 (berkas `app/src/main/assets/fonts/LICENSE-SourceSans3.txt`). Font antarmuka, dipakai tanpa diubah.
@@ -90,8 +101,8 @@ AirFTP dirilis dengan [lisensi MIT](LICENSE): boleh dipakai, diubah, dan dibagik
 komersial, selama pemberitahuan hak cipta dan teks lisensi disertakan. Perangkat lunak ini diberikan apa adanya,
 tanpa jaminan.
 
-Pustaka pihak ketiga tetap memakai lisensinya masing-masing: Dear ImGui (MIT), Shizuku dan Shizuku-API (Apache 2.0),
-ZXing dan zxing-android-embedded (Apache 2.0).
+Pustaka pihak ketiga tetap memakai lisensinya masing-masing: egui, eframe, egui_glow, glow, jni-rs (MIT / Apache 2.0),
+Shizuku dan Shizuku-API (Apache 2.0), ZXing dan zxing-android-embedded (Apache 2.0).
 
 ## Cara pakai
 
@@ -167,8 +178,19 @@ Repo ini tidak menyertakan Gradle wrapper. Pakai Gradle 8.9 atau lebih baru, ata
 gradle :app:assembleDebug
 ```
 
-Butuh JDK 17, Android SDK, NDK, dan CMake 3.22.1. Dear ImGui (v1.91.5) diunduh otomatis
-oleh CMake (`FetchContent`) saat build pertama, jadi butuh koneksi internet.
+Butuh JDK 17, Android SDK, NDK, Rust (stable) dengan target `aarch64-linux-android` dan
+`armv7-linux-androideabi`, serta `cargo-ndk` (`cargo install cargo-ndk --locked`). Gradle menjalankan
+`cargo ndk` otomatis lewat task `cargoBuild` dan menaruh `libairftp.so` di `app/build/rustJniLibs`.
+Tidak ada lagi lapisan C++ atau CMake.
+
+PC (persiapan UI):
+
+```
+cargo run --release --manifest-path rust/Cargo.toml -p airftp-pc
+```
+
+UI PC sudah punya penjelajah file lokal dan kerangka tab Kirim, FTP, serta Pengaturan. Fitur yang
+butuh layanan Android (Shizuku, transfer Wi-Fi, pasang APK, kamera QR) belum aktif di PC.
 
 ## Rilis otomatis (GitHub Actions)
 

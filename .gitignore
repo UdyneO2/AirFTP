@@ -4,3 +4,7 @@ build/
 local.properties
 *.jks
 *.keystore
+
+# Rust
+rust/target/
+app/build/rustJniLibs/

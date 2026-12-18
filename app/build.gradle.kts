@@ -6,6 +6,9 @@ plugins {
 val vName = (project.findProperty("versionName") as String?) ?: "1.2"
 val vCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 3
 
+val rustDir = rootProject.file("rust")
+val rustJniDir = layout.buildDirectory.dir("rustJniLibs")
+
 android {
     namespace = "com.udyneos.airftp"
     compileSdk = 35
@@ -17,7 +20,6 @@ android {
         versionCode = vCode
         versionName = vName
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
-        externalNativeBuild { cmake { cppFlags += "-std=c++17" } }
     }
 
     signingConfigs {
@@ -41,12 +43,7 @@ android {
         }
     }
 
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
-        }
-    }
+    sourceSets["main"].jniLibs.srcDir(rustJniDir)
 
     buildFeatures { aidl = true; buildConfig = true }
     compileOptions {
@@ -56,6 +53,33 @@ android {
     kotlinOptions { jvmTarget = "17" }
     lint { checkReleaseBuilds = false; abortOnError = false }
 }
+
+// Lapisan native (UI, i18n, QR) ditulis dalam Rust dan dibangun dengan cargo-ndk.
+val cargoBuild = tasks.register<Exec>("cargoBuild") {
+    group = "build"
+    description = "Compile the Rust native library for Android ABIs"
+    workingDir = rustDir
+    val outDir = rustJniDir.get().asFile
+    inputs.files(fileTree(rustDir) {
+        include("**/*.rs", "**/Cargo.toml", "Cargo.lock")
+        exclude("target/**")
+    })
+    inputs.property("abiList", "arm64-v8a,armeabi-v7a")
+    outputs.dir(outDir)
+    doFirst { outDir.deleteRecursively() }
+    commandLine(
+        listOf(
+            "cargo", "ndk",
+            "--platform", "30",
+            "-t", "arm64-v8a",
+            "-t", "armeabi-v7a",
+            "-o", outDir.absolutePath,
+            "build", "--release", "--locked", "-p", "airftp-native"
+        )
+    )
+}
+
+tasks.named("preBuild") { dependsOn(cargoBuild) }
 
 dependencies {
     implementation("dev.rikka.shizuku:api:13.1.5")

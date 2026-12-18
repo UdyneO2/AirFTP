@@ -1,0 +1,17 @@
+[package]
+name = "airftp-native"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "airftp"
+crate-type = ["cdylib"]
+
+[dependencies]
+airftp-core = { path = "../airftp-core" }
+egui = "0.31.1"
+egui_glow = "0.31.1"
+glow = "0.16.0"
+jni = "0.21.1"
+libloading = "0.8.6"
