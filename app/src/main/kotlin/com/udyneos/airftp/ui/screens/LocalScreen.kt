@@ -84,7 +84,17 @@ fun LocalScreen(
             }
         }
 
-        Box(Modifier.weight(1f)) {
+        Box(
+            Modifier
+                .weight(1f)
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = {
+                        contextTitle = "Menu"
+                        contextItems = listOf("Tampilan daftar/grid", "Folder baru", "Pilih semua", "Segarkan", "Backup APK")
+                    }
+                )
+        ) {
             if (state.fmGrid) {
                 LazyVerticalGrid(columns = GridCells.Adaptive(96.dp), modifier = Modifier.fillMaxSize()) {
                     itemsIndexed(state.fmEntries) { i, e ->

@@ -42,6 +42,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.udyneos.airftp.ui.ApkEntryUi
+import com.udyneos.airftp.ui.TransferProgress
 import com.udyneos.airftp.ui.UiState
 import com.udyneos.airftp.ui.nav.AirFtpNav
 import com.udyneos.airftp.ui.theme.AirFtpTheme
@@ -229,6 +231,7 @@ class MainActivity : ComponentActivity() {
     private val apkCb = object : IProgressCallback.Stub() {
         override fun onProgress(current: String, done: Long, total: Long, bytesPerSec: Double) {
             Native.setApkProgress(true, done, total, bytesPerSec, current)
+            runOnUiThread { uiState.value = uiState.value.copy(apkProgress = TransferProgress(true, done, total, bytesPerSec, current)) }
         }
         override fun onLog(msg: String) { Native.log(msg) }
         override fun onFinish(ok: Boolean, message: String, done: Long, total: Long) {
@@ -238,6 +241,7 @@ class MainActivity : ComponentActivity() {
             else {
                 synchronized(apkQueue) { apkQueue.clear() }
                 Native.setApkProgress(false, done, total, 0.0, "")
+                runOnUiThread { uiState.value = uiState.value.copy(apkProgress = TransferProgress(false, done, total, 0.0, "")) }
             }
         }
     }
@@ -759,6 +763,14 @@ class MainActivity : ComponentActivity() {
                 list.map { it.name }.toTypedArray(),
                 list.map { it.size }.toLongArray(),
                 BooleanArray(list.size) { list[it].isDir })
+            runOnUiThread {
+                uiState.value = uiState.value.copy(
+                    browserOpen = true,
+                    browserPurpose = bPurpose,
+                    browserPath = path,
+                    browserEntries = list.map { com.udyneos.airftp.ui.FmEntry(it.name, it.size, it.isDir, it.mtime) }
+                )
+            }
         } catch (t: Throwable) {
             Native.log("ERR browse: ${t.message}")
         }
@@ -766,6 +778,7 @@ class MainActivity : ComponentActivity() {
 
     private fun closeBrowser() {
         Native.setBrowser(false, 0, "", emptyArray(), LongArray(0), BooleanArray(0))
+        runOnUiThread { uiState.value = uiState.value.copy(browserOpen = false) }
     }
 
     private fun pickDir() {
@@ -774,12 +787,14 @@ class MainActivity : ComponentActivity() {
                 recvDir = bPath
                 pushNetInfo()
                 Native.log("Folder penerimaan: $recvDir")
+                runOnUiThread { uiState.value = uiState.value.copy(recvDir = recvDir, browserOpen = false) }
             }
             5 -> {
                 xapkDir = bPath
                 prefs.edit().putString("xapkDir", xapkDir).apply()
                 pushSettings()
                 Native.log("Folder hasil backup: $xapkDir")
+                runOnUiThread { uiState.value = uiState.value.copy(xapkDir = xapkDir, browserOpen = false) }
             }
         }
         closeBrowser()
@@ -1255,7 +1270,7 @@ class MainActivity : ComponentActivity() {
         myName = prefs.getString("devName", myName) ?: myName
         pushSettings()
         fmPublish()
-        runOnUiThread { uiState.value = uiState.value.copy(dark = dark, showHidden = showHidden, trashEnabled = useTrash) }
+        runOnUiThread { uiState.value = uiState.value.copy(dark = dark, showHidden = showHidden, trashEnabled = useTrash, xapkDir = xapkDir) }
     }
 
     private var lang = "auto"
@@ -1281,7 +1296,7 @@ class MainActivity : ComponentActivity() {
         }
         e.apply()
         pushSettings()
-        runOnUiThread { uiState.value = uiState.value.copy(dark = dark, showHidden = showHidden, trashEnabled = useTrash) }
+        runOnUiThread { uiState.value = uiState.value.copy(dark = dark, showHidden = showHidden, trashEnabled = useTrash, xapkDir = xapkDir) }
         if (key == "hidden") fmPublish()
     }
 
@@ -1487,6 +1502,7 @@ class MainActivity : ComponentActivity() {
         pvGen.incrementAndGet()
         pvPaths = emptyList()
         Native.closePreview()
+        runOnUiThread { uiState.value = uiState.value.copy(previewOpen = false, previewPaths = emptyList(), previewIndex = 0) }
     }
 
     private fun showPreview(i: Int) {
@@ -1495,6 +1511,7 @@ class MainActivity : ComponentActivity() {
         val idx = ((i % n) + n) % n
         pvIdx = idx
         val p = pvPaths[idx]
+        runOnUiThread { uiState.value = uiState.value.copy(previewOpen = true, previewPaths = pvPaths.toList(), previewIndex = idx) }
         val name = File(p).name
         val gen = pvGen.incrementAndGet()
         Native.setPreview(0, 0, null, name, idx, n, "Memuat...")
@@ -1852,14 +1869,29 @@ class MainActivity : ComponentActivity() {
         Native.setApps(f, v.map { it.label }.toTypedArray(),
             v.map { "${it.pkg}  v${it.ver}  ${fmt(it.size)}" }.toTypedArray(),
             v.map { it.size }.toLongArray())
+        runOnUiThread {
+            uiState.value = uiState.value.copy(
+                apkFilter = apkFilter,
+                apkSystem = apkSystem,
+                apkEntries = v.map { ApkEntryUi(it.label, it.pkg, it.ver, it.size, it.system) },
+                apkSelection = emptySet()
+            )
+        }
     }
 
     private fun apkAction(op: String, arg: String?) {
         when (op) {
-            "FIND" -> askText("Cari aplikasi", "nama atau paket", false, apkFilter) { v -> apkFilter = v; worker.execute { applyApps() } }
+            "CLOSE" -> runOnUiThread { uiState.value = uiState.value.copy(apkOpen = false) }
+            "SEL" -> if (arg != null) {
+                val idx = arg.split(",").mapNotNull { it.toIntOrNull() }
+                val cur = uiState.value.apkSelection
+                val new = if (idx.size == 1) { val i = idx[0]; if (cur.contains(i)) cur - i else cur + i } else idx.toSet()
+                runOnUiThread { uiState.value = uiState.value.copy(apkSelection = new) }
+            }
+            "FIND" -> if (arg != null) { apkFilter = arg; worker.execute { applyApps() } } else askText("Cari aplikasi", "nama atau paket", false, apkFilter) { v -> apkFilter = v; worker.execute { applyApps() } }
             "FINDX" -> { apkFilter = ""; worker.execute { applyApps() } }
             "SYS" -> { apkSystem = arg == "1"; worker.execute { applyApps() } }
-            "REF", "OPEN" -> worker.execute { loadApps() }
+            "REF", "OPEN" -> { runOnUiThread { uiState.value = uiState.value.copy(apkOpen = true) }; worker.execute { loadApps() } }
         }
     }
 

@@ -284,7 +284,7 @@ Use Material 3 with a custom color scheme:
 - [ ] Wire theme, language, Shizuku, update check.
 - [ ] Verify: settings persist and apply.
 
-### Task 8: Preview Screen
+### Task 8: Preview Screen (selesai)
 
 **Files:**
 - Create: `app/src/main/kotlin/com/udyneos/airftp/ui/components/PreviewPager.kt`
@@ -304,7 +304,7 @@ Use Material 3 with a custom color scheme:
 - [ ] Remove `USE_COMPOSE_UI` flag.
 - [ ] Verify: full release build passes.
 
-### Task 10: APK Backup Screen
+### Task 10: APK Backup Screen (selesai)
 
 **Files:**
 - Create: `app/src/main/kotlin/com/udyneos/airftp/ui/screens/ApkBackupScreen.kt`
@@ -313,7 +313,7 @@ Use Material 3 with a custom color scheme:
 - [ ] Wire backup and cancel actions.
 - [ ] Verify: backup one app to XAPK works.
 
-### Task 11: File Browser / Picker Screen
+### Task 11: File Browser / Picker Screen (selesai)
 
 **Files:**
 - Create: `app/src/main/kotlin/com/udyneos/airftp/ui/screens/FileBrowserScreen.kt`
@@ -322,7 +322,7 @@ Use Material 3 with a custom color scheme:
 - [ ] Wire folder open, selection, add items, and choose folder.
 - [ ] Verify: send file flow and receive folder flow work.
 
-### Task 12: Dialogs and Feedback
+### Task 12: Dialogs and Feedback (selesai)
 
 **Files:**
 - Create: `app/src/main/kotlin/com/udyneos/airftp/ui/components/AppDialogs.kt`
@@ -332,7 +332,7 @@ Use Material 3 with a custom color scheme:
 - [ ] Implement snackbar host for errors and success.
 - [ ] Verify: new folder, rename, delete, update flows work.
 
-### Task 13: Header Menu and Context Menus
+### Task 13: Header Menu and Context Menus (selesai)
 
 **Files:**
 - Modify: `app/src/main/kotlin/com/udyneos/airftp/ui/components/HeaderBar.kt`

@@ -23,6 +23,14 @@ data class PaneState(
     val selection: Set<Int> = emptySet(),
 )
 
+data class ApkEntryUi(
+    val label: String,
+    val pkg: String,
+    val version: String,
+    val size: Long,
+    val system: Boolean,
+)
+
 data class TransferProgress(
     val busy: Boolean = false,
     val done: Long = 0L,
@@ -63,4 +71,17 @@ data class UiState(
     val leftPane: PaneState = PaneState(),
     val rightPane: PaneState = PaneState(),
     val pendingDialog: String? = null,
+    val previewOpen: Boolean = false,
+    val previewPaths: List<String> = emptyList(),
+    val previewIndex: Int = 0,
+    val apkOpen: Boolean = false,
+    val apkFilter: String = "",
+    val apkSystem: Boolean = false,
+    val apkEntries: List<ApkEntryUi> = emptyList(),
+    val apkSelection: Set<Int> = emptySet(),
+    val browserOpen: Boolean = false,
+    val browserPurpose: Int = 0,
+    val browserPath: String = "/sdcard",
+    val browserEntries: List<FmEntry> = emptyList(),
+    val xapkDir: String = "/sdcard/AirFTP/XAPK",
 )
