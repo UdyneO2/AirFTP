@@ -2,6 +2,7 @@ package com.udyneos.airftp
 
 import android.Manifest
 import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ComponentName
@@ -22,6 +23,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.SystemClock
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.text.InputType
 import android.view.MotionEvent
@@ -35,6 +37,14 @@ import android.widget.TextView
 import android.widget.Toast
 import android.util.Base64
 import android.widget.FrameLayout
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.udyneos.airftp.ui.UiState
+import com.udyneos.airftp.ui.nav.AirFtpNav
+import com.udyneos.airftp.ui.theme.AirFtpTheme
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -52,7 +62,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     private class ApkEntry(
         val label: String, val pkg: String, val ver: String, val verCode: Long, val paths: List<String>,
         val size: Long, val system: Boolean, val minSdk: Int, val targetSdk: Int
@@ -92,6 +102,7 @@ class MainActivity : Activity() {
     @Volatile private var fmPath = "/sdcard"
     @Volatile private var fmRaw: List<DirEntry> = emptyList()
     @Volatile private var fmView: List<DirEntry> = emptyList()
+    private val uiState = androidx.compose.runtime.mutableStateOf(UiState())
     @Volatile private var fmError = ""
     @Volatile private var fmSort = 0
     @Volatile private var fmAsc = true
@@ -131,6 +142,7 @@ class MainActivity : Activity() {
 
     @Volatile private var bPurpose = 0
     @Volatile private var bPath = "/sdcard"
+    @Volatile private var pendingToggleReceive = false
     @Volatile private var bEntries: List<DirEntry> = emptyList()
 
     private lateinit var glView: GLSurfaceView
@@ -173,9 +185,11 @@ class MainActivity : Activity() {
             Native.setShizukuFailed(false)
             Native.setShizuku(true, "Shizuku terhubung")
             Native.log("OK     service Shizuku aktif")
+            runOnUiThread { uiState.value = uiState.value.copy(shizukuOk = true, shizukuFailed = false) }
             try { svc?.setAllowBrowse(allowBrowse) } catch (_: Throwable) {}
             fmLoad()
             paneLoad(0); paneLoad(1)
+            if (pendingToggleReceive) { pendingToggleReceive = false; handleToggleReceive() }
         }
         override fun onServiceDisconnected(name: ComponentName?) {
             svc = null
@@ -256,24 +270,49 @@ class MainActivity : Activity() {
         }
     }
 
+    companion object {
+        const val USE_COMPOSE_UI = true
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         loadSettings()
+        if (USE_COMPOSE_UI) {
+            setContent {
+                AirFtpTheme(dark = dark) {
+                    var selectedTab by remember { mutableStateOf(0) }
+                    AirFtpNav(
+                        selectedTab = selectedTab,
+                        uiState = uiState.value,
+                        onTabSelected = { i ->
+                            selectedTab = i
+                            Native.selectTab(i)
+                        },
+                        onAction = { a -> handle(a) }
+                    )
+                }
+            }
+        }
         Native.setShizuku(false, "Menunggu Shizuku...")
         Native.log("AirFTP v${BuildConfig.VERSION_NAME} siap")
         bookmarks.addAll((prefs.getString("bookmarks", "") ?: "").split("\n").filter { it.isNotEmpty() })
         Native.setBookmarks(bookmarks.toTypedArray())
-        try {
+        if (!USE_COMPOSE_UI) try {
             Native.setFonts(
                 assets.open("fonts/SourceSans3-Regular.ttf").use { it.readBytes() },
                 assets.open("fonts/SourceSans3-Semibold.ttf").use { it.readBytes() })
         } catch (_: Throwable) {   }
         pushNetInfo()
         handlePairLink(intent)
+        handleShareIntent(intent)
+        if (intent?.getBooleanExtra("TOGGLE_RECEIVE", false) == true) {
+            setIntent(Intent())
+            if (svc != null) handleToggleReceive() else pendingToggleReceive = true
+        }
 
-        glView = GLSurfaceView(this).apply {
+        if (!USE_COMPOSE_UI) glView = GLSurfaceView(this).apply {
             setEGLContextClientVersion(3)
             preserveEGLContextOnPause = true
             setRenderer(object : GLSurfaceView.Renderer {
@@ -310,19 +349,21 @@ class MainActivity : Activity() {
             }
         }
 
-        val root = FrameLayout(this).apply {
-            setBackgroundColor(0xFF0078D7.toInt())
-            addView(glView, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            setOnApplyWindowInsetsListener { v, insets ->
-                val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                v.setPadding(b.left, b.top, b.right, b.bottom)
-                WindowInsets.CONSUMED
+        if (!USE_COMPOSE_UI) {
+            val root = FrameLayout(this).apply {
+                setBackgroundColor(0xFF0078D7.toInt())
+                addView(glView, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                setOnApplyWindowInsetsListener { v, insets ->
+                    val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                    v.setPadding(b.left, b.top, b.right, b.bottom)
+                    WindowInsets.CONSUMED
+                }
             }
+            rootView = root
+            setContentView(root)
+            window.insetsController?.setSystemBarsAppearance(
+                0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
         }
-        rootView = root
-        setContentView(root)
-        window.insetsController?.setSystemBarsAppearance(
-            0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
         worker.execute { loadApps() }
         if (autoUpdate) shizukuWatch.schedule({ checkUpdate(false) }, 4, TimeUnit.SECONDS)
 
@@ -337,6 +378,11 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handlePairLink(intent)
+        handleShareIntent(intent)
+        if (intent.getBooleanExtra("TOGGLE_RECEIVE", false)) {
+            setIntent(Intent())
+            if (svc != null) handleToggleReceive() else pendingToggleReceive = true
+        }
     }
 
     private fun handlePairLink(i: Intent?) {
@@ -344,6 +390,68 @@ class MainActivity : Activity() {
         if (i.action != Intent.ACTION_VIEW) return
         i.data = null
         pairFromUri(u)
+    }
+
+    private fun handleShareIntent(i: Intent?) {
+        if (i == null) return
+        val action = i.action ?: return
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
+        val uris = ArrayList<Uri>()
+        i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let { uris.add(it) }
+        i.getClipData()?.let { cd ->
+            for (k in 0 until cd.itemCount) cd.getItemAt(k).uri?.let { uris.add(it) }
+        }
+        if (uris.isEmpty()) return
+        // Konsumsi intent agar tidak diproses ulang.
+        try { i.action = null } catch (_: Throwable) {}
+        worker.execute { importShared(uris) }
+    }
+
+    private fun importShared(uris: List<Uri>) {
+        val dir = File(base, "Dibagikan")
+        try { dir.mkdirs() } catch (_: Throwable) {}
+        val added = ArrayList<String>()
+        for (u in uris) {
+            try {
+                val name = queryName(u) ?: "shared_${System.currentTimeMillis()}"
+                val dest = uniqueFile(dir, name)
+                contentResolver.openInputStream(u)?.use { input ->
+                    dest.outputStream().use { out -> input.copyTo(out) }
+                }
+                if (dest.exists() && dest.path !in sendList) {
+                    sendList.add(dest.path)
+                    added.add(dest.path)
+                }
+            } catch (t: Throwable) {
+                Native.log("ERR bagikan: ${t.message}")
+            }
+        }
+        publishSendList()
+        if (added.isNotEmpty()) {
+            Native.log("OK     ${added.size} file dari bagikan ditambahkan ke antrean kirim")
+            runOnUiThread { Native.selectTab(1) }
+        }
+    }
+
+    private fun uniqueFile(dir: File, name: String): File {
+        var f = File(dir, name)
+        if (!f.exists()) return f
+        val dot = name.lastIndexOf('.')
+        val baseName = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        var k = 1
+        while (File(dir, "$baseName ($k)$ext").exists()) k++
+        return File(dir, "$baseName ($k)$ext")
+    }
+
+    private fun queryName(u: Uri): String? {
+        return try {
+            contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        } catch (_: Throwable) {
+            u.lastPathSegment
+        }
     }
 
     private fun scanQr() {
@@ -417,7 +525,7 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == reqNearby) checkNetPerm()
     }
@@ -476,9 +584,11 @@ class MainActivity : Activity() {
                 svc = s
                 Native.setShizuku(true, "Shizuku terhubung (mode Legacy)")
                 Native.log("OK     service aktif lewat Shizuku Legacy")
+                runOnUiThread { uiState.value = uiState.value.copy(shizukuOk = true, shizukuFailed = false) }
                 try { s.setAllowBrowse(allowBrowse) } catch (_: Throwable) {}
                 fmLoad()
                 paneLoad(0); paneLoad(1)
+                if (pendingToggleReceive) { pendingToggleReceive = false; handleToggleReceive() }
             } catch (t: Throwable) {
                 legacy = false
                 Native.log("ERR    Shizuku Legacy: ${t.message}")
@@ -570,6 +680,7 @@ class MainActivity : Activity() {
             "NET_CLEAR" -> { sendList.clear() }
             "NET_SEND" -> worker.execute { startQueue(false) }
             "NET_RETRY" -> worker.execute { startQueue(true) }
+            "NET_HISTORY" -> showTransferHistory()
             "NET_TSEL" -> { synchronized(targets) { targets.getOrNull(p[1].toInt())?.let { it.on = !it.on } }; publishTargets() }
             "NET_ACTIVE" -> { val t = synchronized(targets) { targets.getOrNull(p[1].toInt()) }; if (t != null) worker.execute { setActiveTarget(t) } }
             "NET_LISTEN" -> worker.execute { listenNow() }
@@ -688,6 +799,7 @@ class MainActivity : Activity() {
             sendList.map { (if (File(it).isDirectory) "[DIR] " else "") + it }.toTypedArray(),
             items.map { if (it.isFile) it.length() else 0L }.toLongArray()
         )
+        runOnUiThread { uiState.value = uiState.value.copy(sendList = sendList.toList()) }
     }
 
     private fun localIp(): String? {
@@ -719,6 +831,7 @@ class MainActivity : Activity() {
                 "\nIzin perangkat sekitar: " + (if (nearby) "OK" else "belum diberikan")
         netReady = ip != null && nearby
         Native.setNetPerm(netReady, msg)
+        runOnUiThread { uiState.value = uiState.value.copy(netPermOk = netReady, netPermMsg = msg) }
         ensureDiscovery()
     }
 
@@ -751,6 +864,7 @@ class MainActivity : Activity() {
     private fun publishPeers() {
         val names = synchronized(peers) { peers.map { "${it.name}  (${it.host}:${it.port})" } }
         Native.setPeers(names.toTypedArray())
+        runOnUiThread { uiState.value = uiState.value.copy(peers = names) }
     }
 
     private fun probePeers() {
@@ -811,6 +925,12 @@ class MainActivity : Activity() {
         val act = l.indexOfFirst { it.peer === paired }
         Native.setTargets(l.map { it.peer.name }.toTypedArray(), IntArray(l.size) { l[it].state },
             BooleanArray(l.size) { l[it].on }, act)
+        runOnUiThread {
+            uiState.value = uiState.value.copy(
+                targets = l.map { com.udyneos.airftp.ui.TargetState(it.peer.name, it.state, it.on, it.peer === paired) },
+                pairedName = paired?.name ?: ""
+            )
+        }
     }
 
     private fun setActiveTarget(t: Target?) {
@@ -840,9 +960,27 @@ class MainActivity : Activity() {
         synchronized(sendQueue) { sendQueue.clear() }
         val l = synchronized(targets) { targets.toList() }
         val ok = l.count { it.state == 2 }; val bad = l.count { it.state == 3 }
+        val itemCount = sendList.size
+        val devices = l.joinToString(", ") { it.peer.name }
+        if (itemCount > 0) TransferHistory.add(this, devices, itemCount, ok, bad)
         if (l.size > 1 || bad > 0) Native.log("Antrean selesai: $ok berhasil, $bad gagal")
         Native.setNetProgress(false, 0, 0, 0.0, "")
         publishTargets()
+    }
+
+    private fun showTransferHistory() = runOnUiThread {
+        val entries = TransferHistory.load(this)
+        if (entries.isEmpty()) { Native.log("Riwayat transfer kosong"); return@runOnUiThread }
+        val msg = entries.take(20).joinToString("\n") { e ->
+            val date = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(e.time))
+            "$date - ${e.devices}: ${e.ok}/${e.items} sukses" + (if (e.fail > 0) ", ${e.fail} gagal" else "")
+        }
+        AlertDialog.Builder(this)
+            .setTitle(tr("Riwayat transfer"))
+            .setMessage(msg)
+            .setPositiveButton(tr("OK"), null)
+            .setNegativeButton(tr("Hapus riwayat")) { _, _ -> TransferHistory.clear(this); Native.log("Riwayat dihapus") }
+            .showGlass(dark)
     }
 
     private fun runHead(attempt: Int) {
@@ -879,6 +1017,11 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun handleToggleReceive() {
+        if (myPort > 0) worker.execute { stopListenNow() }
+        else worker.execute { listenNow() }
+    }
+
     private fun listenNow() {
         val s = svc
         if (s == null) { Native.log("ERR Shizuku belum siap"); return }
@@ -893,6 +1036,11 @@ class MainActivity : Activity() {
             nsdh.register("AirFTP-$myName", port)
             pushNetInfo()
             Native.log("Menunggu pengirim di $ip:$port - PIN $pin")
+            runOnUiThread { uiState.value = uiState.value.copy(listening = true, netAddr = "$ip:$port", netPin = pin, recvDir = recvDir, allowBrowse = allowBrowse) }
+            runOnUiThread {
+                prefs.edit().putBoolean("receiving", true).apply()
+                com.udyneos.airftp.widget.ReceiveWidget.updateAll(this@MainActivity)
+            }
         } catch (t: Throwable) {
             Native.log("ERR listen: ${t.message}")
         }
@@ -904,6 +1052,11 @@ class MainActivity : Activity() {
         myPort = -1; curAddr = ""; curPin = ""
         pushNetInfo()
         Native.setRecvProgress(false, 0, 0, 0.0, "")
+        runOnUiThread {
+            prefs.edit().putBoolean("receiving", false).apply()
+            com.udyneos.airftp.widget.ReceiveWidget.updateAll(this@MainActivity)
+            uiState.value = uiState.value.copy(listening = false)
+        }
     }
 
     private fun disconnectPeer(i: Int) {
@@ -965,6 +1118,10 @@ class MainActivity : Activity() {
                 list.map { it.name }.toTypedArray(),
                 list.map { it.size }.toLongArray(),
                 BooleanArray(list.size) { list[it].isDir })
+            runOnUiThread {
+                val pane = com.udyneos.airftp.ui.PaneState(path, remote, err, list.map { com.udyneos.airftp.ui.FmEntry(it.name, it.size, it.isDir, it.mtime) })
+                uiState.value = if (i == 0) uiState.value.copy(leftPane = pane) else uiState.value.copy(rightPane = pane)
+            }
         }
     }
 
@@ -1013,6 +1170,25 @@ class MainActivity : Activity() {
     }
 
     private fun ftpTransfer(from: Int, move: Boolean, idx: List<Int>) {
+        val src = panes[from]
+        val dst = panes[1 - from]
+        val names = idx.mapNotNull { src.entries.getOrNull(it)?.name }
+        if (names.isEmpty()) { ftpFail("Tidak ada item terpilih"); return }
+        val localLocal = !src.remote && !dst.remote
+        if (localLocal) {
+            val conflicts = names.count { File(dst.path, it).exists() }
+            if (conflicts > 0) {
+                askConflict(conflicts, names.size) { action ->
+                    if (action < 0) return@askConflict
+                    worker.execute { doFtpTransfer(from, move, idx, action) }
+                }
+                return
+            }
+        }
+        doFtpTransfer(from, move, idx, 0)
+    }
+
+    private fun doFtpTransfer(from: Int, move: Boolean, idx: List<Int>, action: Int) {
         val s = svc ?: return ftpFail("Shizuku belum siap")
         val src = panes[from]
         val dst = panes[1 - from]
@@ -1029,9 +1205,14 @@ class MainActivity : Activity() {
                         if (dst.path == full || dst.path.startsWith("$full/"))
                             return ftpFail("Tidak bisa menyalin folder ke dalam dirinya sendiri: $n")
                         if (move && src.path == dst.path) return ftpFail("Sumber dan tujuan sama")
+                        val exists = File(dst.path, n).exists()
+                        if (exists && action == 1) { Native.log("Lewati $n: sudah ada"); continue }
                         srcs += full
-                        dsts += joinPath(dst.path, if (move) n else uniqueName(n, used))
+                        val dstName = if (exists && action == 2) uniqueName(n, used) else n
+                        dsts += joinPath(dst.path, dstName)
+                        used.add(dstName)
                     }
+                    if (srcs.isEmpty()) return
                     Native.log("Mulai: ${srcs.size} item, ${if (move) "pindah" else "salin"} ke ${dst.path}")
                     s.start(srcs.toTypedArray(), dsts.toTypedArray(), move, ftpCb)
                 }
@@ -1053,7 +1234,8 @@ class MainActivity : Activity() {
     }
 
     private fun loadSettings() {
-        dark = prefs.getBoolean("dark", false)
+        val systemDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        dark = if (prefs.contains("dark")) prefs.getBoolean("dark", false) else systemDark
         showHidden = prefs.getBoolean("hidden", false)
         useTrash = prefs.getBoolean("trash", true)
         instShizuku = prefs.getBoolean("inst", false)
@@ -1063,6 +1245,7 @@ class MainActivity : Activity() {
         myName = prefs.getString("devName", myName) ?: myName
         pushSettings()
         fmPublish()
+        runOnUiThread { uiState.value = uiState.value.copy(dark = dark, showHidden = showHidden, trashEnabled = useTrash) }
     }
 
     private var lang = "auto"
@@ -1088,6 +1271,7 @@ class MainActivity : Activity() {
         }
         e.apply()
         pushSettings()
+        runOnUiThread { uiState.value = uiState.value.copy(dark = dark, showHidden = showHidden, trashEnabled = useTrash) }
         if (key == "hidden") fmPublish()
     }
 
@@ -1149,6 +1333,14 @@ class MainActivity : Activity() {
             sorted.map { it.size }.toLongArray(),
             BooleanArray(sorted.size) { sorted[it].isDir },
             sorted.map { it.mtime }.toLongArray())
+        runOnUiThread {
+            uiState.value = uiState.value.copy(
+                fmPath = fmPath,
+                fmError = fmError,
+                fmEntries = sorted.map { com.udyneos.airftp.ui.FmEntry(it.name, it.size, it.isDir, it.mtime) },
+                fmSelection = if (fmPath != uiState.value.fmPath) emptySet() else uiState.value.fmSelection
+            )
+        }
     }
 
     private fun selected(arg: String?): List<DirEntry> =
@@ -1157,13 +1349,18 @@ class MainActivity : Activity() {
     private fun fmAction(op: String, arg: String?) {
         when (op) {
             "OPEN" -> fmView.getOrNull(arg?.toIntOrNull() ?: -1)?.takeIf { it.isDir }?.let {
-                fmPath = joinPath(fmPath, it.name); fmFilter = ""; fmLoad()
+                fmPath = joinPath(fmPath, it.name); fmFilter = ""; uiState.value = uiState.value.copy(fmSelection = emptySet()); fmLoad()
             }
             "UP" -> {
                 val parent = File(fmPath).parent
-                if (parent != null && parent != "/") { fmPath = parent; fmFilter = ""; fmLoad() }
+                if (parent != null && parent != "/") { fmPath = parent; fmFilter = ""; uiState.value = uiState.value.copy(fmSelection = emptySet()); fmLoad() }
             }
-            "GO" -> if (!arg.isNullOrEmpty()) { fmPath = arg; fmFilter = ""; fmLoad() }
+            "GO" -> if (!arg.isNullOrEmpty()) { fmPath = arg; fmFilter = ""; uiState.value = uiState.value.copy(fmSelection = emptySet()); fmLoad() }
+            "SEL" -> {
+                val i = arg?.toIntOrNull() ?: return
+                val cur = uiState.value.fmSelection
+                uiState.value = uiState.value.copy(fmSelection = if (cur.contains(i)) cur - i else cur + i)
+            }
             "REF" -> fmLoad()
             "SORT" -> {
                 val k = arg?.toIntOrNull() ?: 0
@@ -1506,15 +1703,43 @@ class MainActivity : Activity() {
         val s = svc ?: return fmFail("Shizuku belum siap")
         if (clip.isEmpty()) return
         val dstDir = fmPath
+        for (src in clip) {
+            val name = File(src).name
+            if (dstDir == src || dstDir.startsWith("$src/")) return fmFail("Tidak bisa menempel folder ke dalam dirinya sendiri: $name")
+        }
+        val conflicts = clip.map { File(it).name }.count { File(dstDir, it).exists() }
+        if (conflicts > 0) {
+            askConflict(conflicts, clip.size) { action ->
+                if (action < 0) return@askConflict
+                worker.execute { doPaste(action) }
+            }
+        } else {
+            worker.execute { doPaste(0) }
+        }
+    }
+
+    private fun doPaste(action: Int) {
+        val s = svc ?: return fmFail("Shizuku belum siap")
+        if (clip.isEmpty()) return
+        val dstDir = fmPath
         val used = fmRaw.map { it.name }.toMutableSet()
         val srcs = ArrayList<String>()
         val dsts = ArrayList<String>()
         for (src in clip) {
             val name = File(src).name
-            if (dstDir == src || dstDir.startsWith("$src/")) return fmFail("Tidak bisa menempel folder ke dalam dirinya sendiri: $name")
             if (clipCut && File(src).parent == dstDir) { Native.log("Lewati $name: sudah di folder ini"); continue }
+            val exists = File(dstDir, name).exists()
+            if (exists) {
+                when (action) {
+                    1 -> { Native.log("Lewati $name: sudah ada"); continue }
+                    2 -> { /* ubah nama */ }
+                    else -> { /* timpa: pakai nama asli */ }
+                }
+            }
             srcs += src
-            dsts += joinPath(dstDir, uniqueName(name, used))
+            val dstName = if (exists && action == 2) uniqueName(name, used) else name
+            dsts += joinPath(dstDir, dstName)
+            used.add(dstName)
         }
         if (srcs.isEmpty()) return
         val cut = clipCut
@@ -1524,6 +1749,17 @@ class MainActivity : Activity() {
             s.start(srcs.toTypedArray(), dsts.toTypedArray(), cut, fmCb)
             if (cut) { clip = emptyList(); Native.setClip(0, false) }
         } catch (t: Throwable) { fmFail("gagal memulai: ${t.message}") }
+    }
+
+    private fun askConflict(conflictCount: Int, total: Int, onDecision: (Int) -> Unit) = runOnUiThread {
+        AlertDialog.Builder(this)
+            .setTitle(tr("Konflik nama"))
+            .setMessage(tr("$conflictCount dari $total item sudah ada di tujuan. Pilih tindakan."))
+            .setPositiveButton(tr("Timpa")) { _, _ -> onDecision(0) }
+            .setNegativeButton(tr("Lewati")) { _, _ -> onDecision(1) }
+            .setNeutralButton(tr("Ubah nama")) { _, _ -> onDecision(2) }
+            .setOnCancelListener { onDecision(-1) }
+            .showGlass(dark)
     }
 
     private fun deleteItems(sel: List<DirEntry>) {

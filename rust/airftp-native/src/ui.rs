@@ -1063,6 +1063,9 @@ fn draw_net(ui: &mut Ui, s: &mut State, us: &mut UiState, dark: bool, acts: &mut
                     s.net_speed = 0.0;
                     s.net_cur = "Menyiapkan...".into();
                 }
+                if ui.button(tr("Riwayat")).clicked() {
+                    act(acts, "NET_HISTORY");
+                }
             } else if ui
                 .add_sized([ui.available_width(), 48.0], Button::new(tr("BATALKAN")))
                 .clicked()
