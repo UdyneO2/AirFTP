@@ -131,8 +131,7 @@ fn match_pattern(p: &Pattern, s: &str, caps: &mut Vec<String>) -> bool {
     let mut pos = first.len();
     caps.clear();
     let k = p.lit.len();
-    for i in 1..k {
-        let l = &p.lit[i];
+    for (i, l) in p.lit.iter().enumerate().skip(1) {
         if i == k - 1 {
             if s.len() < pos + l.len() {
                 return false;

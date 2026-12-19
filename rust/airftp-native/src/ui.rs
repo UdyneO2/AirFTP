@@ -503,13 +503,12 @@ fn draw_files(ui: &mut Ui, s: &mut State, us: &mut UiState, dark: bool, acts: &m
             }
         });
 
-    if s.m_busy {
-        if ui
+    if s.m_busy
+        && ui
             .add_sized([ui.available_width(), 42.0], Button::new(tr("BATALKAN")))
             .clicked()
-        {
-            act(acts, "FM_CANCEL");
-        }
+    {
+        act(acts, "FM_CANCEL");
     }
     let cur = s.m_cur.clone();
     progress_block(ui, s.m_busy, s.m_done, s.m_total, s.m_speed, &cur);
@@ -681,10 +680,7 @@ fn ctx_menu_window(
     if was_open {
         let rect = resp.map(|r| r.response.rect).unwrap_or(egui::Rect::NOTHING);
         let clicked_out = ctx.input(|i| {
-            i.pointer.any_pressed()
-                && i.pointer
-                    .interact_pos()
-                    .map_or(false, |p| !rect.contains(p))
+            i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !rect.contains(p))
         });
         if clicked_out || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             us.ctx = None;
@@ -714,7 +710,7 @@ fn draw_apk(ui: &mut Ui, s: &mut State, dark: bool, acts: &mut Vec<String>) {
                 s.apk_fmt = 1;
             }
             ui.add_enabled_ui(s.apk_fmt == 0, |ui| {
-                if ui.checkbox(&mut s.apk_obb, tr("Sertakan OBB game")).changed() {}
+                ui.checkbox(&mut s.apk_obb, tr("Sertakan OBB game")).changed();
                 if ui.checkbox(&mut s.apk_data, tr("Sertakan DATA game")).changed() {}
             });
         });
@@ -1419,7 +1415,7 @@ fn toggle_setting(ui: &mut Ui, label: &str, sub: &str, value: bool) -> bool {
     if !sub.is_empty() {
         dim_label(ui, sub);
     }
-    changed.then_some(v).unwrap_or(value) != value
+    (if changed { v } else { value }) != value
 }
 
 fn draw_settings(ui: &mut Ui, s: &mut State, dark: bool, acts: &mut Vec<String>) {
@@ -2058,9 +2054,7 @@ fn draw_header(ui: &mut Ui, s: &mut State, us: &mut UiState, dark: bool, acts: &
             let rect = resp.map(|r| r.response.rect).unwrap_or(egui::Rect::NOTHING);
             let clicked_out = ui.ctx().input(|i| {
                 i.pointer.any_pressed()
-                    && i.pointer
-                        .interact_pos()
-                        .map_or(false, |p| !rect.contains(p))
+                    && i.pointer.interact_pos().is_some_and(|p| !rect.contains(p))
             });
             if clicked_out || ui.ctx().input(|i| i.key_pressed(egui::Key::Escape)) {
                 us.hdr_menu = false;

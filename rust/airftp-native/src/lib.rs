@@ -724,9 +724,9 @@ pub extern "system" fn Java_com_udyneos_airftp_Native_setTargets(
     let st = read_ints(&env, &states, n);
     let ob = read_bools(&env, &on, n);
     let mut v = Vec::with_capacity(n);
-    for i in 0..n {
+    for (i, name) in nm.iter().enumerate() {
         v.push(Target {
-            name: nm[i].clone(),
+            name: name.clone(),
             state: st.get(i).copied().unwrap_or(0),
             on: ob.get(i).copied().unwrap_or(true),
         });

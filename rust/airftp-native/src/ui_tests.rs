@@ -1,3 +1,4 @@
+#![allow(clippy::field_reassign_with_default)]
 //! Uji UI headless: menjalankan `draw` dengan event sentuh yang sama seperti jembatan JNI.
 
 use super::*;
@@ -389,10 +390,7 @@ fn preview_render_buttons_swipe_zoom() {
             .any(|a| a.starts_with("PV|NEXT") || a.starts_with("PV|PREV")),
         "geser saat zoom tidak boleh pindah gambar: {acts:?}"
     );
-    assert!(
-        h.us.pv_pan.x < 0.0 || h.us.pv_pan.x > 0.0,
-        "pan harus berubah"
-    );
+    assert!(h.us.pv_pan.x != 0.0, "pan harus berubah");
 
     let acts = h.tap_text("Tutup");
     assert!(acts.contains(&"PV|CLOSE".to_string()), "acts={acts:?}");

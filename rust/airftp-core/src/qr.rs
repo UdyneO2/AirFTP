@@ -116,7 +116,7 @@ pub fn encode(text: &str) -> Vec<Vec<bool>> {
             bits.push(false);
         }
     }
-    while bits.len() % 8 != 0 {
+    while !bits.len().is_multiple_of(8) {
         bits.push(false);
     }
     let mut data = Vec::new();
@@ -191,9 +191,9 @@ pub fn encode(text: &str) -> Vec<Vec<bool>> {
     }
     if ver >= 2 {
         let mut list = vec![6usize];
-        for i in 1..4 {
-            if ALIGN[ver][i] != 0 {
-                list.push(ALIGN[ver][i]);
+        for &a in &ALIGN[ver][1..4] {
+            if a != 0 {
+                list.push(a);
             }
         }
         let nl = list.len();
@@ -219,12 +219,12 @@ pub fn encode(text: &str) -> Vec<Vec<bool>> {
         }
     }
     for i in 0..9 {
-        setf(&mut m, &mut fnm, 8, i as i32, false);
-        setf(&mut m, &mut fnm, i as i32, 8, false);
+        setf(&mut m, &mut fnm, 8, i, false);
+        setf(&mut m, &mut fnm, i, 8, false);
     }
     for i in 0..8 {
-        setf(&mut m, &mut fnm, n as i32 - 1 - i as i32, 8, false);
-        setf(&mut m, &mut fnm, 8, n as i32 - 1 - i as i32, false);
+        setf(&mut m, &mut fnm, n as i32 - 1 - i, 8, false);
+        setf(&mut m, &mut fnm, 8, n as i32 - 1 - i, false);
     }
     setf(&mut m, &mut fnm, 8, n as i32 - 8, true);
     if ver >= 7 {
@@ -235,8 +235,8 @@ pub fn encode(text: &str) -> Vec<Vec<bool>> {
         let bits_v = ((ver as i32) << 12) | rem;
         for i in 0..18 {
             let bit = (bits_v >> i) & 1 != 0;
-            let a = n as i32 - 11 + (i % 3) as i32;
-            let b = (i / 3) as i32;
+            let a = n as i32 - 11 + (i % 3);
+            let b = i / 3;
             setf(&mut m, &mut fnm, a, b, bit);
             setf(&mut m, &mut fnm, b, a, bit);
         }
@@ -274,14 +274,14 @@ pub fn encode(text: &str) -> Vec<Vec<bool>> {
 
     let mask_bit = |mk: usize, x: usize, y: usize| -> bool {
         match mk {
-            0 => (x + y) % 2 == 0,
-            1 => y % 2 == 0,
-            2 => x % 3 == 0,
-            3 => (x + y) % 3 == 0,
-            4 => (x / 3 + y / 2) % 2 == 0,
+            0 => (x + y).is_multiple_of(2),
+            1 => y.is_multiple_of(2),
+            2 => x.is_multiple_of(3),
+            3 => (x + y).is_multiple_of(3),
+            4 => (x / 3 + y / 2).is_multiple_of(2),
             5 => (x * y) % 2 + (x * y) % 3 == 0,
-            6 => ((x * y) % 2 + (x * y) % 3) % 2 == 0,
-            _ => ((x + y) % 2 + (x * y) % 3) % 2 == 0,
+            6 => ((x * y) % 2 + (x * y) % 3).is_multiple_of(2),
+            _ => ((x + y) % 2 + (x * y) % 3).is_multiple_of(2),
         }
     };
     let draw_format = |g: &mut Vec<Vec<bool>>, mk: usize| {
@@ -403,11 +403,11 @@ mod tests {
         assert_eq!(m.len(), 21);
         assert!(m.iter().all(|r| r.len() == 21));
         // Pola finder kiri atas: 7x7 dengan pusat gelap.
-        for y in 0..7 {
-            for x in 0..7 {
+        for (y, row) in m.iter().enumerate().take(7) {
+            for (x, cell) in row.iter().enumerate().take(7) {
                 let border = x == 0 || y == 0 || x == 6 || y == 6;
                 let core = (2..=4).contains(&x) && (2..=4).contains(&y);
-                assert_eq!(m[y][x], border || core, "cell {},{}", x, y);
+                assert_eq!(*cell, border || core, "cell {},{}", x, y);
             }
         }
     }
@@ -416,7 +416,7 @@ mod tests {
     fn pairing_url_encodes() {
         let m = encode("airftp://pair?h=192.168.1.5&p=45123&pin=123456&n=HP");
         let n = m.len();
-        assert!(n >= 25 && n <= 57);
+        assert!((25..=57).contains(&n));
         assert_eq!(n % 4, 1);
         assert!(m.iter().all(|r| r.len() == n));
     }
