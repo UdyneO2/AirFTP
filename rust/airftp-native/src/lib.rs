@@ -2,30 +2,18 @@
 //! Kotlin memanggil fungsi di `com.udyneos.airftp.Native`; nama simbol mengikuti paket itu.
 
 mod state;
-mod ui;
 
 use airftp_core::i18n;
 use airftp_core::model::{Entry, Item, Target};
 use jni::objects::{
     JBooleanArray, JByteArray, JByteBuffer, JClass, JIntArray, JLongArray, JObjectArray, JString,
 };
-use jni::sys::{jboolean, jdouble, jfloat, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};
+use jni::sys::{jboolean, jdouble, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 use state::State;
-use std::collections::VecDeque;
-use std::ffi::CString;
-use std::os::raw::c_void;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Instant;
-use ui::UiState;
+use std::sync::{Mutex, OnceLock};
 
 static STATE: OnceLock<Mutex<State>> = OnceLock::new();
-static TOUCH: OnceLock<Mutex<VecDeque<TouchEv>>> = OnceLock::new();
-static FONTS: OnceLock<Mutex<(Vec<u8>, Vec<u8>)>> = OnceLock::new();
-static GL: OnceLock<Mutex<Option<Gl>>> = OnceLock::new();
-static DENSITY: AtomicU32 = AtomicU32::new(0x3f80_0000);
-static START: OnceLock<Instant> = OnceLock::new();
 
 fn state() -> &'static Mutex<State> {
     STATE.get_or_init(|| Mutex::new(State::default()))
@@ -35,88 +23,6 @@ fn lock_state() -> std::sync::MutexGuard<'static, State> {
     state().lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn touch_q() -> &'static Mutex<VecDeque<TouchEv>> {
-    TOUCH.get_or_init(|| Mutex::new(VecDeque::new()))
-}
-
-fn fonts() -> &'static Mutex<(Vec<u8>, Vec<u8>)> {
-    FONTS.get_or_init(|| Mutex::new((Vec::new(), Vec::new())))
-}
-
-#[derive(Clone, Copy)]
-struct TouchEv {
-    act: i32,
-    x: f32,
-    y: f32,
-}
-
-struct Gl {
-    ctx: egui::Context,
-    painter: egui_glow::Painter,
-    ui: UiState,
-    _egl: libloading::Library,
-    _gles: libloading::Library,
-}
-
-fn load_gl() -> Result<(glow::Context, libloading::Library, libloading::Library), String> {
-    use libloading::Library;
-    let egl = unsafe { Library::new("libEGL.so") }.map_err(|e| e.to_string())?;
-    let gles = unsafe { Library::new("libGLESv3.so") }.map_err(|e| e.to_string())?;
-    let get_proc = unsafe {
-        egl.get::<unsafe extern "C" fn(*const std::os::raw::c_char) -> *const c_void>(
-            b"eglGetProcAddress\0",
-        )
-    }
-    .map_err(|e| e.to_string())?;
-    let get_proc = *get_proc;
-    let ctx = unsafe {
-        glow::Context::from_loader_function(|name| {
-            let c = match CString::new(name) {
-                Ok(c) => c,
-                Err(_) => return std::ptr::null(),
-            };
-            let mut p = get_proc(c.as_ptr());
-            if p.is_null() {
-                if let Ok(sym) = gles.get::<*const c_void>(name.as_bytes()) {
-                    p = *sym;
-                }
-            }
-            p
-        })
-    };
-    Ok((ctx, egl, gles))
-}
-
-fn configure_fonts(ctx: &egui::Context) {
-    let (reg, bold) = {
-        let f = fonts().lock().unwrap_or_else(|e| e.into_inner());
-        (f.0.clone(), f.1.clone())
-    };
-    let mut defs = egui::FontDefinitions::default();
-    if !reg.is_empty() {
-        defs.font_data
-            .insert("regular".into(), Arc::new(egui::FontData::from_owned(reg)));
-        defs.families
-            .entry(egui::FontFamily::Proportional)
-            .or_default()
-            .insert(0, "regular".into());
-        defs.families
-            .entry(egui::FontFamily::Monospace)
-            .or_default()
-            .push("regular".into());
-    }
-    if !bold.is_empty() {
-        defs.font_data
-            .insert("bold".into(), Arc::new(egui::FontData::from_owned(bold)));
-        defs.families
-            .insert(egui::FontFamily::Name("bold".into()), vec!["bold".into()]);
-    }
-    ctx.set_fonts(defs);
-}
-
-fn since_start() -> f64 {
-    START.get_or_init(Instant::now).elapsed().as_secs_f64()
-}
 
 // ---------- Helper JNI ----------
 
@@ -229,175 +135,8 @@ fn read_items(
     out
 }
 
-fn read_bytes(env: &mut JNIEnv, arr: &JByteArray) -> Vec<u8> {
-    if arr.is_null() {
-        return Vec::new();
-    }
-    env.convert_byte_array(arr).unwrap_or_default()
-}
 
 // ---------- Fungsi JNI ----------
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_udyneos_airftp_Native_initGl(
-    _env: JNIEnv,
-    _class: JClass,
-    density: jfloat,
-) {
-    DENSITY.store((density.max(0.5)).to_bits(), Ordering::Relaxed);
-    let d = density.max(0.5);
-    let (gl_ctx, egl, gles) = match load_gl() {
-        Ok(v) => v,
-        Err(_) => return,
-    };
-    let painter = match egui_glow::Painter::new(
-        Arc::new(gl_ctx),
-        "",
-        Some(egui_glow::ShaderVersion::Es300),
-        false,
-    ) {
-        Ok(p) => p,
-        Err(_) => return,
-    };
-    let ctx = egui::Context::default();
-    ctx.options_mut(|o| o.input_options.max_click_duration = 0.5);
-    configure_fonts(&ctx);
-    {
-        let mut s = lock_state();
-        ui::apply_theme(&ctx, s.dark);
-        s.pv_tex = None;
-        if !s.pv_pix.is_empty() {
-            s.pv_dirty = true;
-        }
-    }
-    let _ = d;
-    let mut g = GL
-        .get_or_init(|| Mutex::new(None))
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    *g = Some(Gl {
-        ctx,
-        painter,
-        ui: UiState::default(),
-        _egl: egl,
-        _gles: gles,
-    });
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_udyneos_airftp_Native_render(
-    _env: JNIEnv,
-    _class: JClass,
-    w: jint,
-    h: jint,
-) {
-    if w <= 0 || h <= 0 {
-        return;
-    }
-    let density = f32::from_bits(DENSITY.load(Ordering::Relaxed)).max(0.5);
-    let mut gl = GL
-        .get_or_init(|| Mutex::new(None))
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    let Some(gl) = gl.as_mut() else { return };
-
-    let mut events: Vec<egui::Event> = Vec::new();
-    {
-        let mut q = touch_q().lock().unwrap_or_else(|e| e.into_inner());
-        while let Some(ev) = q.pop_front() {
-            let pos = egui::pos2(ev.x / density, ev.y / density);
-            let mods = egui::Modifiers::default();
-            let ptr = |pressed: bool| egui::Event::PointerButton {
-                pos,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: mods,
-            };
-            match ev.act {
-                0 => {
-                    events.push(egui::Event::Touch {
-                        device_id: egui::TouchDeviceId(0),
-                        id: egui::TouchId(0),
-                        phase: egui::TouchPhase::Start,
-                        pos,
-                        force: None,
-                    });
-                    events.push(egui::Event::PointerMoved(pos));
-                    events.push(ptr(true));
-                }
-                1 => {
-                    events.push(egui::Event::Touch {
-                        device_id: egui::TouchDeviceId(0),
-                        id: egui::TouchId(0),
-                        phase: egui::TouchPhase::Move,
-                        pos,
-                        force: None,
-                    });
-                    events.push(egui::Event::PointerMoved(pos));
-                }
-                _ => {
-                    events.push(egui::Event::Touch {
-                        device_id: egui::TouchDeviceId(0),
-                        id: egui::TouchId(0),
-                        phase: egui::TouchPhase::End,
-                        pos,
-                        force: None,
-                    });
-                    events.push(egui::Event::PointerMoved(pos));
-                    events.push(ptr(false));
-                    events.push(egui::Event::PointerGone);
-                }
-            }
-        }
-    }
-
-    let size = egui::vec2(w as f32 / density, h as f32 / density);
-    let raw = egui::RawInput {
-        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
-        events,
-        time: Some(since_start()),
-        predicted_dt: 1.0 / 60.0,
-        ..Default::default()
-    };
-    gl.ctx.set_pixels_per_point(density);
-
-    let Gl {
-        ctx, painter, ui, ..
-    } = gl;
-    let mut st = lock_state();
-    let out = ctx.run(raw, |c| ui::draw(c, &mut st, ui));
-    drop(st);
-    let primitives = ctx.tessellate(out.shapes, out.pixels_per_point);
-    painter.paint_and_update_textures(
-        [w as u32, h as u32],
-        out.pixels_per_point,
-        &primitives,
-        &out.textures_delta,
-    );
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_udyneos_airftp_Native_touch(
-    _env: JNIEnv,
-    _class: JClass,
-    action: jint,
-    x: jfloat,
-    y: jfloat,
-) {
-    touch_q()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .push_back(TouchEv { act: action, x, y });
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_udyneos_airftp_Native_pollAction(
-    mut env: JNIEnv,
-    _class: JClass,
-) -> jstring {
-    let a = lock_state().actions.pop_front().unwrap_or_default();
-    new_jstring(&mut env, &a)
-}
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_udyneos_airftp_Native_log(
@@ -448,24 +187,6 @@ pub extern "system" fn Java_com_udyneos_airftp_Native_tr(
     let input = jstr(&mut env, &s);
     let out = i18n::tr(&input);
     new_jstring(&mut env, &out)
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_udyneos_airftp_Native_setFonts(
-    mut env: JNIEnv,
-    _class: JClass,
-    regular: JByteArray,
-    bold: JByteArray,
-) {
-    let reg = read_bytes(&mut env, &regular);
-    let b = read_bytes(&mut env, &bold);
-    let mut f = fonts().lock().unwrap_or_else(|e| e.into_inner());
-    if !reg.is_empty() || !regular.is_null() {
-        f.0 = reg;
-    }
-    if !b.is_empty() || !bold.is_null() {
-        f.1 = b;
-    }
 }
 
 #[unsafe(no_mangle)]
@@ -544,7 +265,6 @@ pub extern "system" fn Java_com_udyneos_airftp_Native_setPreview(
         s.pv_pix.clear();
         s.pv_w = 0;
         s.pv_h = 0;
-        s.pv_tex = None;
         s.pv_dirty = false;
     }
 }
@@ -557,7 +277,6 @@ pub extern "system" fn Java_com_udyneos_airftp_Native_closePreview(_env: JNIEnv,
     s.pv_pix.shrink_to_fit();
     s.pv_w = 0;
     s.pv_h = 0;
-    s.pv_tex = None;
     s.pv_dirty = false;
 }
 

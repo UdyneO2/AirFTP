@@ -3,10 +3,6 @@ package com.udyneos.airftp
 object Native {
     init { System.loadLibrary("airftp") }
 
-    @JvmStatic external fun initGl(density: Float)
-    @JvmStatic external fun render(w: Int, h: Int)
-    @JvmStatic external fun touch(action: Int, x: Float, y: Float)
-    @JvmStatic external fun pollAction(): String
     @JvmStatic external fun log(msg: String)
 
     @JvmStatic external fun setShizuku(ok: Boolean, msg: String)
@@ -14,7 +10,6 @@ object Native {
     @JvmStatic external fun setUpdateMsg(msg: String)
     @JvmStatic external fun tr(s: String): String
 
-    @JvmStatic external fun setFonts(regular: ByteArray?, bold: ByteArray?)
     @JvmStatic external fun selectTab(idx: Int)
 
     @JvmStatic external fun back(): Boolean

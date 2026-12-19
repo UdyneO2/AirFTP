@@ -96,7 +96,6 @@ pub struct State {
     pub pv_h: i32,
     pub pv_pix: Vec<u8>,
     pub pv_dirty: bool,
-    pub pv_tex: Option<egui::TextureHandle>,
 
     pub ctx_open: bool,
     pub ctx_close: bool,
@@ -190,7 +189,6 @@ impl Default for State {
             pv_h: 0,
             pv_pix: Vec::new(),
             pv_dirty: false,
-            pv_tex: None,
             ctx_open: false,
             ctx_close: false,
         }

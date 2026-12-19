@@ -15,8 +15,6 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.net.NetworkCapabilities
-import android.opengl.GLES30
-import android.opengl.GLSurfaceView
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
@@ -61,8 +59,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import javax.microedition.khronos.egl.EGLConfig
-import javax.microedition.khronos.opengles.GL10
 
 class MainActivity : ComponentActivity() {
     private class ApkEntry(
@@ -118,7 +114,6 @@ class MainActivity : ComponentActivity() {
     @Volatile private var apkFilter = ""
     @Volatile private var apkSystem = false
     private val apkQueue = ArrayDeque<String>()
-    @Volatile private var rootView: FrameLayout? = null
 
     private val peers = ArrayList<Peer>()
     @Volatile private var paired: Peer? = null
@@ -147,9 +142,6 @@ class MainActivity : ComponentActivity() {
     @Volatile private var pendingToggleReceive = false
     @Volatile private var bEntries: List<DirEntry> = emptyList()
 
-    private lateinit var glView: GLSurfaceView
-    private var surfW = 1
-    private var surfH = 1
 
     private val nsdh by lazy {
         NsdHelper(this, { n, h, p -> onPeerFound(n, h, p, n) }, { onPeerLost(it) }, { Native.log(it) })
@@ -274,39 +266,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    companion object {
-        const val USE_COMPOSE_UI = true
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         loadSettings()
-        if (USE_COMPOSE_UI) {
-            setContent {
-                AirFtpTheme(dark = dark) {
-                    AirFtpNav(
-                        selectedTab = uiState.value.selectedTab,
-                        uiState = uiState.value,
-                        onTabSelected = { i ->
-                            uiState.value = uiState.value.copy(selectedTab = i)
-                            Native.selectTab(i)
-                        },
-                        onAction = { a -> handle(a) }
-                    )
-                }
+        setContent {
+            AirFtpTheme(dark = dark) {
+                AirFtpNav(
+                    selectedTab = uiState.value.selectedTab,
+                    uiState = uiState.value,
+                    onTabSelected = { i ->
+                        uiState.value = uiState.value.copy(selectedTab = i)
+                        Native.selectTab(i)
+                    },
+                    onAction = { a -> handle(a) }
+                )
             }
         }
         Native.setShizuku(false, "Menunggu Shizuku...")
         Native.log("AirFTP v${BuildConfig.VERSION_NAME} siap")
         bookmarks.addAll((prefs.getString("bookmarks", "") ?: "").split("\n").filter { it.isNotEmpty() })
         Native.setBookmarks(bookmarks.toTypedArray())
-        if (!USE_COMPOSE_UI) try {
-            Native.setFonts(
-                assets.open("fonts/SourceSans3-Regular.ttf").use { it.readBytes() },
-                assets.open("fonts/SourceSans3-Semibold.ttf").use { it.readBytes() })
-        } catch (_: Throwable) {   }
         pushNetInfo()
         handlePairLink(intent)
         handleShareIntent(intent)
@@ -315,58 +296,6 @@ class MainActivity : ComponentActivity() {
             if (svc != null) handleToggleReceive() else pendingToggleReceive = true
         }
 
-        if (!USE_COMPOSE_UI) glView = GLSurfaceView(this).apply {
-            setEGLContextClientVersion(3)
-            preserveEGLContextOnPause = true
-            setRenderer(object : GLSurfaceView.Renderer {
-                override fun onSurfaceCreated(gl: GL10?, c: EGLConfig?) {
-                    Native.initGl(resources.displayMetrics.density)
-                }
-                override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
-                    GLES30.glViewport(0, 0, w, h); surfW = w; surfH = h
-                }
-                override fun onDrawFrame(gl: GL10?) {
-                    while (true) {
-                        val a = Native.pollAction()
-                        if (a.isEmpty()) break
-                        handle(a)
-                    }
-                    GLES30.glClearColor(0.06f, 0.06f, 0.08f, 1f)
-                    GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-                    Native.render(surfW, surfH)
-                }
-            })
-            renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
-            setOnTouchListener { _, e ->
-                val act = when (e.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> 0
-                    MotionEvent.ACTION_MOVE -> 1
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> 2
-                    else -> -1
-                }
-                if (act >= 0) {
-                    val x = e.x; val y = e.y
-                    queueEvent { Native.touch(act, x, y) }
-                }
-                true
-            }
-        }
-
-        if (!USE_COMPOSE_UI) {
-            val root = FrameLayout(this).apply {
-                setBackgroundColor(0xFF0078D7.toInt())
-                addView(glView, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                setOnApplyWindowInsetsListener { v, insets ->
-                    val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                    v.setPadding(b.left, b.top, b.right, b.bottom)
-                    WindowInsets.CONSUMED
-                }
-            }
-            rootView = root
-            setContentView(root)
-            window.insetsController?.setSystemBarsAppearance(
-                0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
-        }
         worker.execute { loadApps() }
         if (autoUpdate) shizukuWatch.schedule({ checkUpdate(false) }, 4, TimeUnit.SECONDS)
 
@@ -507,14 +436,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (!USE_COMPOSE_UI && ::glView.isInitialized) glView.onResume()
         checkNetPerm()
         probeJob = probeExec.scheduleWithFixedDelay({ probePeers() }, 5, 5, TimeUnit.SECONDS)
     }
     override fun onPause() {
         probeJob?.cancel(false); probeJob = null
         nsdh.stopDiscovery()
-        if (!USE_COMPOSE_UI && ::glView.isInitialized) glView.onPause()
         super.onPause()
     }
 
@@ -652,7 +579,6 @@ class MainActivity : ComponentActivity() {
             "SET" -> setPref(p.getOrElse(1) { "" }, p.getOrElse(2) { "" } == "1")
             "LANG" -> { lang = (p.getOrNull(1) ?: "auto").take(8); prefs.edit().putString("lang", lang).apply(); pushSettings() }
             "SCAN_QR" -> scanQr()
-            "HAPTIC" -> if (!USE_COMPOSE_UI && ::glView.isInitialized) runOnUiThread { glView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) }
             "PV" -> when (p.getOrNull(1)) {
                 "CLOSE" -> closePreviewNow()
                 "NEXT" -> showPreview(pvIdx + 1)
@@ -1558,7 +1484,10 @@ class MainActivity : ComponentActivity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (pvPaths.isNotEmpty()) { closePreviewNow(); return }
-        if (Native.back()) return
+        if (uiState.value.previewOpen) { runOnUiThread { uiState.value = uiState.value.copy(previewOpen = false, previewPaths = emptyList(), previewIndex = 0) }; return }
+        if (uiState.value.browserOpen) { closeBrowser(); return }
+        if (uiState.value.apkOpen) { runOnUiThread { uiState.value = uiState.value.copy(apkOpen = false) }; return }
+        if (uiState.value.selectedTab != 0) { runOnUiThread { uiState.value = uiState.value.copy(selectedTab = 0) }; Native.selectTab(0); return }
 
         val parent = File(fmPath).parent
         if (fmPath.trimEnd('/') !in setOf("/sdcard", "/storage/emulated/0") && parent != null && parent != "/") {
