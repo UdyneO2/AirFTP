@@ -2,6 +2,14 @@
 
 Di dalam aplikasi, riwayat ini ada di Pengaturan > Riwayat perubahan.
 
+## v1.3.0 (19 Dec 2026)
+
+Antarmuka Compose.
+
+- Seluruh layar Android dibangun ulang dengan Jetpack Compose dan Material You terang/gelap.
+- Fallback egui dan renderer OpenGL dihapus; aplikasi kini Compose-only.
+- Pratinjau, cadangan APK, browser file, dialog, dan menu dipindahkan ke Compose.
+
 ## v1.2 (20 Nov 2026)
 
 Dialog kaca.

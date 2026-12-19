@@ -294,15 +294,15 @@ Use Material 3 with a custom color scheme:
 - [ ] Wire previous/next/close.
 - [ ] Verify: preview renders and swipes correctly.
 
-### Task 9: Remove egui Fallback
+### Task 9: Remove egui Fallback (selesai)
 
 **Files:**
 - Modify: `MainActivity.kt`
 - Modify: `app/build.gradle.kts`
 
-- [ ] Remove OpenGL surface and egui dependency after parity tests.
-- [ ] Remove `USE_COMPOSE_UI` flag.
-- [ ] Verify: full release build passes.
+- [x] Remove OpenGL surface and egui dependency after parity tests.
+- [x] Remove `USE_COMPOSE_UI` flag.
+- [x] Verify: full release build passes.
 
 ### Task 10: APK Backup Screen (selesai)
 
