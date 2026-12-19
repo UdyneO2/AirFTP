@@ -20,6 +20,7 @@ data class PaneState(
     val remote: Boolean = false,
     val error: String = "",
     val entries: List<FmEntry> = emptyList(),
+    val selection: Set<Int> = emptySet(),
 )
 
 data class TransferProgress(
@@ -49,6 +50,7 @@ data class UiState(
     val allowBrowse: Boolean = false,
     val pairedName: String = "",
     val fmPath: String = "/sdcard",
+    val fmFilter: String = "",
     val fmError: String = "",
     val fmEntries: List<FmEntry> = emptyList(),
     val fmSelection: Set<Int> = emptySet(),

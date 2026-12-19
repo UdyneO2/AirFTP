@@ -60,7 +60,7 @@ fun LocalScreen(
         )
 
         OutlinedTextField(
-            value = "",
+            value = state.fmFilter,
             onValueChange = { onAction("FM|FIND|$it") },
             label = { Text("Cari") },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
@@ -94,6 +94,7 @@ fun LocalScreen(
                                 .combinedClickable(
                                     onClick = { onAction("FM|OPEN|$i") },
                                     onLongClick = {
+                                        if (!state.fmSelection.contains(i)) onAction("FM|SEL|$i")
                                         contextTitle = e.name
                                         contextItems = listOf("Salin", "Potong", "Hapus", "Ubah nama", "Properti")
                                     }
@@ -113,6 +114,7 @@ fun LocalScreen(
                                 .combinedClickable(
                                     onClick = { onAction("FM|OPEN|$i") },
                                     onLongClick = {
+                                        if (!state.fmSelection.contains(i)) onAction("FM|SEL|$i")
                                         contextTitle = e.name
                                         contextItems = listOf("Salin", "Potong", "Hapus", "Ubah nama", "Properti")
                                     }
@@ -138,8 +140,8 @@ fun LocalScreen(
                 Modifier.fillMaxWidth().padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("Salin", "Potong", "Hapus", "Kirim").forEach { act ->
-                    androidx.compose.material3.Button(onClick = { onAction("FM|$act") }) { Text(act) }
+                listOf("Salin" to "COPY", "Potong" to "CUT", "Hapus" to "DEL", "Kirim" to "SEND").forEach { (label, op) ->
+                    androidx.compose.material3.Button(onClick = { onAction("FM|$op|${state.fmSelection.sorted().joinToString(",")}") }) { Text(label) }
                 }
             }
         }
@@ -152,7 +154,21 @@ fun LocalScreen(
             onDismiss = { contextItems = null },
             onItemClick = { idx ->
                 contextItems = null
-                onAction("FM|CTX|$idx")
+                val label = items.getOrElse(idx) { "" }
+                val indices = state.fmSelection.sorted().joinToString(",")
+                when (label) {
+                    "Salin" -> onAction("FM|COPY|$indices")
+                    "Potong" -> onAction("FM|CUT|$indices")
+                    "Hapus" -> onAction("FM|DEL|$indices")
+                    "Ubah nama" -> onAction("FM|REN|$indices")
+                    "Properti" -> onAction("FM|PROP|$indices")
+                    "Tampilan daftar/grid" -> onAction("FM|GRID")
+                    "Folder baru" -> onAction("FM|NEW")
+                    "Pilih semua" -> onAction("FM|SELALL")
+                    "Segarkan" -> onAction("FM|REF")
+                    "Backup APK" -> onAction("APK|OPEN")
+                    else -> onAction("FM|CTX|$idx")
+                }
             }
         )
     }

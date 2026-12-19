@@ -11,9 +11,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.udyneos.airftp.ui.UiState
@@ -26,8 +28,16 @@ fun FtpScreen(state: UiState, onAction: (String) -> Unit, modifier: Modifier = M
             PaneCard(state.rightPane, 1, onAction, Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { onAction("FP_XFER|0|0|") }, modifier = Modifier.weight(1f)) { Text("Kiri >> Kanan") }
-            Button(onClick = { onAction("FP_XFER|1|0|") }, modifier = Modifier.weight(1f)) { Text("Kiri << Kanan") }
+            Button(
+                onClick = { onAction("FP_XFER|0|0|${state.leftPane.selection.sorted().joinToString(",")}") },
+                enabled = state.leftPane.selection.isNotEmpty(),
+                modifier = Modifier.weight(1f)
+            ) { Text("Kiri >> Kanan") }
+            Button(
+                onClick = { onAction("FP_XFER|1|0|${state.rightPane.selection.sorted().joinToString(",")}") },
+                enabled = state.rightPane.selection.isNotEmpty(),
+                modifier = Modifier.weight(1f)
+            ) { Text("Kiri << Kanan") }
         }
         if (state.ftpProgress.busy) {
             Card {
@@ -49,7 +59,13 @@ private fun PaneCard(pane: com.udyneos.airftp.ui.PaneState, idx: Int, onAction: 
             if (pane.error.isNotEmpty()) Text(pane.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             LazyColumn(Modifier.height(200.dp)) {
                 itemsIndexed(pane.entries) { i, e ->
-                    Text(e.name, modifier = Modifier.padding(4.dp).fillMaxWidth())
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = pane.selection.contains(i),
+                            onCheckedChange = { onAction("FP|$idx|SEL|$i") }
+                        )
+                        Text(e.name, modifier = Modifier.padding(start = 4.dp), maxLines = 1)
+                    }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -282,12 +282,11 @@ class MainActivity : ComponentActivity() {
         if (USE_COMPOSE_UI) {
             setContent {
                 AirFtpTheme(dark = dark) {
-                    var selectedTab by remember { mutableStateOf(0) }
                     AirFtpNav(
-                        selectedTab = selectedTab,
+                        selectedTab = uiState.value.selectedTab,
                         uiState = uiState.value,
                         onTabSelected = { i ->
-                            selectedTab = i
+                            uiState.value = uiState.value.copy(selectedTab = i)
                             Native.selectTab(i)
                         },
                         onAction = { a -> handle(a) }
@@ -429,7 +428,7 @@ class MainActivity : ComponentActivity() {
         publishSendList()
         if (added.isNotEmpty()) {
             Native.log("OK     ${added.size} file dari bagikan ditambahkan ke antrean kirim")
-            runOnUiThread { Native.selectTab(1) }
+            runOnUiThread { uiState.value = uiState.value.copy(selectedTab = 1); Native.selectTab(1) }
         }
     }
 
@@ -496,20 +495,23 @@ class MainActivity : ComponentActivity() {
                 if (err.isEmpty()) {
                     addTarget(Peer(name, host, port, null), pin)
                     Native.log("OK     pairing dengan $name ($host:$port) lewat QR")
-                    Native.selectTab(1)
+                    runOnUiThread { uiState.value = uiState.value.copy(selectedTab = 1); Native.selectTab(1) }
                 } else Native.log("ERR pairing gagal: $err")
             }.start()
         }
     }
 
     override fun onResume() {
-        super.onResume(); glView.onResume(); checkNetPerm()
+        super.onResume()
+        if (!USE_COMPOSE_UI && ::glView.isInitialized) glView.onResume()
+        checkNetPerm()
         probeJob = probeExec.scheduleWithFixedDelay({ probePeers() }, 5, 5, TimeUnit.SECONDS)
     }
     override fun onPause() {
         probeJob?.cancel(false); probeJob = null
         nsdh.stopDiscovery()
-        glView.onPause(); super.onPause()
+        if (!USE_COMPOSE_UI && ::glView.isInitialized) glView.onPause()
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -634,19 +636,19 @@ class MainActivity : ComponentActivity() {
             }
             "RX_CANCEL" -> worker.execute { try { svc?.cancelReceive() } catch (_: Throwable) {} }
 
-            "FM" -> fmAction(p[1], p.getOrNull(2))
+            "FM" -> fmAction(p.getOrElse(1) { "" }, p.getOrNull(2))
 
-            "APK" -> apkAction(p[1], p.getOrNull(2))
+            "APK" -> apkAction(p.getOrElse(1) { "" }, p.getOrNull(2))
             "APK_GO" -> {
                 val idx = p[3].split(",").filter { it.isNotEmpty() }.map { it.toInt() }
                 val flags = p[2].toIntOrNull() ?: 0
                 worker.execute { apkBackup(p[1] == "1", flags and 1 != 0, flags and 2 != 0, idx) }
             }
 
-            "SET" -> setPref(p[1], p[2] == "1")
+            "SET" -> setPref(p.getOrElse(1) { "" }, p.getOrElse(2) { "" } == "1")
             "LANG" -> { lang = (p.getOrNull(1) ?: "auto").take(8); prefs.edit().putString("lang", lang).apply(); pushSettings() }
             "SCAN_QR" -> scanQr()
-            "HAPTIC" -> runOnUiThread { glView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) }
+            "HAPTIC" -> if (!USE_COMPOSE_UI && ::glView.isInitialized) runOnUiThread { glView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) }
             "PV" -> when (p.getOrNull(1)) {
                 "CLOSE" -> closePreviewNow()
                 "NEXT" -> showPreview(pvIdx + 1)
@@ -656,7 +658,7 @@ class MainActivity : ComponentActivity() {
             "SET_NAME" -> askText("Nama perangkat", "nama", false, myName) { v ->
                 if (v.isNotEmpty()) { myName = v.take(40); prefs.edit().putString("devName", myName).apply(); pushSettings() }
             }
-            "TRASH_OPEN" -> { fmPath = trashDir; fmFilter = ""; worker.execute { try { svc?.mkdir(trashDir) } catch (_: Throwable) {}; fmLoad() }; Native.selectTab(0) }
+            "TRASH_OPEN" -> { fmPath = trashDir; fmFilter = ""; worker.execute { try { svc?.mkdir(trashDir) } catch (_: Throwable) {}; fmLoad() }; runOnUiThread { uiState.value = uiState.value.copy(selectedTab = 0); Native.selectTab(0) } }
             "TRASH_EMPTY" -> confirm("Kosongkan tempat sampah?", "Semua isi dihapus permanen.", "Kosongkan") {
                 worker.execute {
                     val s = svc ?: return@execute
@@ -676,7 +678,7 @@ class MainActivity : ComponentActivity() {
                 if (port == null) Native.log("ERR format harus IP:port")
                 else onPeerFound("Manual", v.substring(0, i), port, null)
             }
-            "NET_PAIR" -> pair(p[1].toInt())
+            "NET_PAIR" -> p.getOrElse(1) { "0" }.toIntOrNull()?.let { pair(it) }
             "NET_CLEAR" -> { sendList.clear() }
             "NET_SEND" -> worker.execute { startQueue(false) }
             "NET_RETRY" -> worker.execute { startQueue(true) }
@@ -693,10 +695,10 @@ class MainActivity : ComponentActivity() {
                 try { svc?.setAllowBrowse(allowBrowse) } catch (_: Throwable) {}
             }
 
-            "FP" -> paneAction(p[1].toInt(), p[2], p.getOrNull(3))
+            "FP" -> paneAction(p.getOrElse(1) { "0" }.toIntOrNull() ?: 0, p.getOrElse(2) { "" }, p.getOrNull(3))
             "FP_XFER" -> {
-                val idx = p[3].split(",").filter { it.isNotEmpty() }.map { it.toInt() }
-                worker.execute { ftpTransfer(p[1].toInt(), p[2] == "1", idx) }
+                val idx = (p.getOrNull(3) ?: "").split(",").filter { it.isNotEmpty() }.mapNotNull { it.toIntOrNull() }
+                worker.execute { ftpTransfer(p.getOrElse(1) { "0" }.toIntOrNull() ?: 0, p.getOrElse(2) { "" } == "1", idx) }
             }
             "FP_MKDIR" -> {
                 val i = p[1].toInt()
@@ -715,7 +717,7 @@ class MainActivity : ComponentActivity() {
             }
 
             "BPURPOSE" -> {
-                bPurpose = p[1].toInt()
+                bPurpose = p.getOrElse(1) { "0" }.toIntOrNull() ?: 0
                 browse(when (bPurpose) {
                     2 -> recvDir.ifEmpty { "/sdcard" }
                     5 -> xapkDir.ifEmpty { "/sdcard" }
@@ -1139,6 +1141,14 @@ class MainActivity : ComponentActivity() {
             }
             "GO" -> if (!arg.isNullOrEmpty()) { p.path = arg; paneLoad(i) }
             "REF" -> paneLoad(i)
+            "SEL" -> {
+                val idx = arg?.toIntOrNull() ?: return
+                val pane = if (i == 0) uiState.value.leftPane else uiState.value.rightPane
+                val cur = pane.selection
+                val new = if (cur.contains(idx)) cur - idx else cur + idx
+                val updated = pane.copy(selection = new)
+                runOnUiThread { uiState.value = if (i == 0) uiState.value.copy(leftPane = updated) else uiState.value.copy(rightPane = updated) }
+            }
             "SRC" -> if (i == 1) {
                 val toRemote = arg == "1" && paired != null
                 if (toRemote == p.remote) return
@@ -1336,6 +1346,7 @@ class MainActivity : ComponentActivity() {
         runOnUiThread {
             uiState.value = uiState.value.copy(
                 fmPath = fmPath,
+                fmFilter = fmFilter,
                 fmError = fmError,
                 fmEntries = sorted.map { com.udyneos.airftp.ui.FmEntry(it.name, it.size, it.isDir, it.mtime) },
                 fmSelection = if (fmPath != uiState.value.fmPath) emptySet() else uiState.value.fmSelection
@@ -1362,6 +1373,8 @@ class MainActivity : ComponentActivity() {
                 uiState.value = uiState.value.copy(fmSelection = if (cur.contains(i)) cur - i else cur + i)
             }
             "REF" -> fmLoad()
+            "GRID" -> runOnUiThread { uiState.value = uiState.value.copy(fmGrid = !uiState.value.fmGrid) }
+            "SELALL" -> runOnUiThread { uiState.value = uiState.value.copy(fmSelection = (0 until fmView.size).toSet()) }
             "SORT" -> {
                 val k = arg?.toIntOrNull() ?: 0
                 if (k == fmSort) fmAsc = !fmAsc else { fmSort = k; fmAsc = true }
@@ -1391,7 +1404,7 @@ class MainActivity : ComponentActivity() {
                 publishSendList()
                 if (paired == null) Native.log("${sel.size} item masuk daftar kirim - pairing dulu di tab Wi-Fi")
                 else Native.log("${sel.size} item masuk daftar kirim")
-                Native.selectTab(1)
+                runOnUiThread { uiState.value = uiState.value.copy(selectedTab = 1); Native.selectTab(1) }
             }
             "VIEW" -> selected(arg).firstOrNull()?.takeIf { !it.isDir }?.let { e ->
                 stageFiles(listOf(joinPath(fmPath, e.name))) { openFile(it[0]) }
@@ -1433,7 +1446,7 @@ class MainActivity : ComponentActivity() {
                     try { s.zip(srcs, dst, fmCb) } catch (t: Throwable) { fmFail("gagal membuat arsip: ${t.message}") }
                 }
             }
-            "FIND" -> askText("Cari di folder ini", "nama berisi...", false, fmFilter) { v -> fmFilter = v; fmPublish() }
+            "FIND" -> if (arg != null) { fmFilter = arg; fmPublish() } else askText("Cari di folder ini", "nama berisi...", false, fmFilter) { v -> fmFilter = v; fmPublish() }
             "FINDX" -> { fmFilter = ""; fmPublish() }
         }
     }

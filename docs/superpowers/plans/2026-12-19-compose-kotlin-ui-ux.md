@@ -211,7 +211,7 @@ Use Material 3 with a custom color scheme:
 
 ## Migration Plan
 
-### Task 1: Add Compose Dependencies and Theme
+### Task 1: Add Compose Dependencies and Theme (selesai)
 
 **Files:**
 - Modify: `app/build.gradle.kts`
@@ -222,7 +222,7 @@ Use Material 3 with a custom color scheme:
 - [ ] Create light and dark color schemes.
 - [ ] Verify: `gradle :app:compileKotlin` passes.
 
-### Task 2: Create UiState and UiAction
+### Task 2: Create UiState and UiAction (selesai)
 
 **Files:**
 - Create: `app/src/main/kotlin/com/udyneos/airftp/ui/UiState.kt`
@@ -233,7 +233,7 @@ Use Material 3 with a custom color scheme:
 - [ ] Add mapping from `UiAction` to existing action strings.
 - [ ] Verify: unit tests for mapping pass.
 
-### Task 3: Compose Host and Bottom Navigation
+### Task 3: Compose Host and Bottom Navigation (selesai)
 
 **Files:**
 - Create: `app/src/main/kotlin/com/udyneos/airftp/ui/nav/AirFtpNav.kt`
@@ -245,7 +245,7 @@ Use Material 3 with a custom color scheme:
 - [ ] Keep egui path as fallback.
 - [ ] Verify: app launches and switches tabs.
 
-### Task 4: Lokal Screen
+### Task 4: Lokal Screen (selesai)
 
 **Files:**
 - Create: `app/src/main/kotlin/com/udyneos/airftp/ui/screens/LocalScreen.kt`
@@ -257,7 +257,7 @@ Use Material 3 with a custom color scheme:
 - [ ] Implement context sheet for item and empty area.
 - [ ] Verify: browse, select, copy, paste, delete work.
 
-### Task 5: Wi-Fi Screen
+### Task 5: Wi-Fi Screen (selesai)
 
 **Files:**
 - Create: `app/src/main/kotlin/com/udyneos/airftp/ui/screens/WifiScreen.kt`
@@ -266,7 +266,7 @@ Use Material 3 with a custom color scheme:
 - [ ] Wire receive switch and cancel buttons.
 - [ ] Verify: receive toggle, QR, send, cancel work.
 
-### Task 6: FTP Screen
+### Task 6: FTP Screen (selesai)
 
 **Files:**
 - Create: `app/src/main/kotlin/com/udyneos/airftp/ui/screens/FtpScreen.kt`
@@ -275,7 +275,7 @@ Use Material 3 with a custom color scheme:
 - [ ] Wire pane switching and transfer buttons.
 - [ ] Verify: copy between panes works.
 
-### Task 7: Settings Screen
+### Task 7: Settings Screen (selesai)
 
 **Files:**
 - Create: `app/src/main/kotlin/com/udyneos/airftp/ui/screens/SettingsScreen.kt`

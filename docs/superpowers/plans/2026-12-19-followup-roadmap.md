@@ -20,7 +20,7 @@
 
 ## Fase 0: Persiapan (nilai tinggi, usaha kecil)
 
-### Task 1: Integrasi share sheet (kirim dari app lain)
+### Task 1: Integrasi share sheet (kirim dari app lain) (selesai)
 
 **Files:**
 - Modify: `app/src/main/kotlin/com/udyneos/airftp/MainActivity.kt`
@@ -32,7 +32,7 @@
 - [ ] Tampilkan notifikasi ringkas bila antrean penuh.
 - [ ] Verifikasi: kirim satu file dan banyak file dari galeri ke AirFTP.
 
-### Task 2: Dialog resolusi konflik nama
+### Task 2: Dialog resolusi konflik nama (selesai)
 
 **Files:**
 - Modify: `rust/airftp-native/src/ui.rs`
@@ -42,7 +42,7 @@
 - [ ] Terapkan pilihan untuk seluruh antrean (terapkan ke semua).
 - [ ] Verifikasi: uji dengan nama yang sama di tujuan.
 
-### Task 3: Widget saklar Terima
+### Task 3: Widget saklar Terima (selesai)
 
 **Files:**
 - Create: `app/src/main/kotlin/com/udyneos/airftp/widget/ReceiveWidget.kt`
@@ -52,7 +52,7 @@
 - [ ] Sinkronkan status dengan layanan transfer.
 - [ ] Verifikasi: nyalakan/matikan dari widget.
 
-### Task 4: Riwayat transfer + ulangi yang gagal
+### Task 4: Riwayat transfer + ulangi yang gagal (selesai)
 
 **Files:**
 - Create: `app/src/main/kotlin/com/udyneos/airftp/TransferHistory.kt`
