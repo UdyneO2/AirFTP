@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.udyneos.airftp.ui.UiState
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun FileBrowserScreen(state: UiState, onAction: (String) -> Unit, modifier: Modifier = Modifier) {
     var selected by remember(state.browserPath) { mutableStateOf(setOf<Int>()) }
