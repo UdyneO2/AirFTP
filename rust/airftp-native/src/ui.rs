@@ -35,6 +35,8 @@ pub struct UiState {
     pub hdr_menu: bool,
     pub pv_zoom: f32,
     pub pv_pan: Vec2,
+    pub pv_drag_start: Option<Pos2>,
+    pub pv_drag_last: Option<Pos2>,
 }
 
 impl Default for UiState {
@@ -51,6 +53,8 @@ impl Default for UiState {
             hdr_menu: false,
             pv_zoom: 1.0,
             pv_pan: Vec2::ZERO,
+            pv_drag_start: None,
+            pv_drag_last: None,
         }
     }
 }
@@ -197,7 +201,7 @@ fn progress_block(ui: &mut Ui, busy: bool, done: i64, total: i64, speed: f64, cu
     } else {
         0.0
     };
-    ui.add(egui::ProgressBar::new(pct).desired_width(f32::INFINITY));
+    ui.add(egui::ProgressBar::new(pct));
     if !cur.is_empty() {
         ui.label(tr(cur));
     }
@@ -412,6 +416,7 @@ fn draw_files(ui: &mut Ui, s: &mut State, us: &mut UiState, dark: bool, acts: &m
                                 pos: resp.interact_pointer_pos().unwrap_or(Pos2::ZERO),
                                 blank: false,
                             });
+                            act(acts, "HAPTIC");
                         } else if resp.clicked() {
                             if dir && count_sel(&s.fm) == 0 {
                                 act(acts, format!("FM|OPEN|{}", i));
@@ -477,12 +482,24 @@ fn draw_files(ui: &mut Ui, s: &mut State, us: &mut UiState, dark: bool, acts: &m
                             s.fm[i].sel = true;
                         }
                         us.ctx = Some(CtxMenu { pos, blank: false });
+                        act(acts, "HAPTIC");
                     }
                     if !dir {
                         let _ = name;
                     }
                     ui.separator();
                 }
+            }
+            // Area kosong di bawah daftar: tekan lama membuka menu latar.
+            let rest = ui.available_height().max(36.0);
+            let (rect, resp) =
+                ui.allocate_exact_size(Vec2::new(ui.available_width(), rest), Sense::click());
+            if resp.long_touched() || resp.secondary_clicked() {
+                us.ctx = Some(CtxMenu {
+                    pos: resp.interact_pointer_pos().unwrap_or(rect.center()),
+                    blank: true,
+                });
+                act(acts, "HAPTIC");
             }
         });
 
@@ -664,7 +681,7 @@ fn ctx_menu_window(
     if was_open {
         let rect = resp.map(|r| r.response.rect).unwrap_or(egui::Rect::NOTHING);
         let clicked_out = ctx.input(|i| {
-            i.pointer.any_click()
+            i.pointer.any_pressed()
                 && i.pointer
                     .interact_pos()
                     .map_or(false, |p| !rect.contains(p))
@@ -995,10 +1012,12 @@ fn draw_net(ui: &mut Ui, s: &mut State, us: &mut UiState, dark: bool, acts: &mut
                         }
                     });
                 }
-                dim_label(
-                    ui,
-                    tr("Centang perangkat yang dikirimi; ketuk nama untuk dipakai di tab FTP."),
-                );
+            });
+            dim_label(
+                ui,
+                tr("Centang perangkat yang dikirimi; ketuk nama untuk dipakai di tab FTP."),
+            );
+            ui.add_enabled_ui(!s.net_busy, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     if ui.button(format!("+ {}", tr("File / folder"))).clicked() {
                         act(acts, "BPURPOSE|1");
@@ -1008,52 +1027,52 @@ fn draw_net(ui: &mut Ui, s: &mut State, us: &mut UiState, dark: bool, acts: &mut
                         act(acts, "NET_CLEAR");
                     }
                 });
-                if s.send_list.is_empty() {
-                    dim_label(ui, tr("Belum ada file/folder dipilih."));
-                }
-                for it in s.send_list.iter().take(6) {
-                    ui.label(RichText::new(&it.name).size(13.0));
-                }
-                if s.send_list.len() > 6 {
-                    dim_label(
-                        ui,
-                        fill(
-                            &tr("... dan %d lainnya"),
-                            &[&(s.send_list.len() - 6).to_string()],
-                        ),
-                    );
-                }
-                if !s.net_busy {
-                    let can = !s.send_list.is_empty() && selected > 0;
-                    let label = if selected > 1 {
-                        fill(&tr("KIRIM KE %d PERANGKAT"), &[&selected.to_string()])
-                    } else {
-                        tr("KIRIM SEKARANG")
-                    };
-                    let b = Button::new(RichText::new(label).color(Color32::WHITE)).fill(acc);
-                    if ui.add_enabled(can, b).clicked() {
-                        act(acts, "NET_SEND");
-                        s.net_busy = true;
-                        s.net_done = 0;
-                        s.net_total = 0;
-                        s.net_speed = 0.0;
-                        s.net_cur = "Menyiapkan...".into();
-                    }
-                    if failed > 0 && ui.button(tr("Ulangi yang gagal")).clicked() {
-                        act(acts, "NET_RETRY");
-                        s.net_busy = true;
-                        s.net_done = 0;
-                        s.net_total = 0;
-                        s.net_speed = 0.0;
-                        s.net_cur = "Menyiapkan...".into();
-                    }
-                } else if ui
-                    .add_sized([ui.available_width(), 48.0], Button::new(tr("BATALKAN")))
-                    .clicked()
-                {
-                    act(acts, "NET_CANCEL");
-                }
             });
+            if s.send_list.is_empty() {
+                dim_label(ui, tr("Belum ada file/folder dipilih."));
+            }
+            for it in s.send_list.iter().take(6) {
+                ui.label(RichText::new(&it.name).size(13.0));
+            }
+            if s.send_list.len() > 6 {
+                dim_label(
+                    ui,
+                    fill(
+                        &tr("... dan %d lainnya"),
+                        &[&(s.send_list.len() - 6).to_string()],
+                    ),
+                );
+            }
+            if !s.net_busy {
+                let can = !s.send_list.is_empty() && selected > 0;
+                let label = if selected > 1 {
+                    fill(&tr("KIRIM KE %d PERANGKAT"), &[&selected.to_string()])
+                } else {
+                    tr("KIRIM SEKARANG")
+                };
+                let b = Button::new(RichText::new(label).color(Color32::WHITE)).fill(acc);
+                if ui.add_enabled(can, b).clicked() {
+                    act(acts, "NET_SEND");
+                    s.net_busy = true;
+                    s.net_done = 0;
+                    s.net_total = 0;
+                    s.net_speed = 0.0;
+                    s.net_cur = "Menyiapkan...".into();
+                }
+                if failed > 0 && ui.button(tr("Ulangi yang gagal")).clicked() {
+                    act(acts, "NET_RETRY");
+                    s.net_busy = true;
+                    s.net_done = 0;
+                    s.net_total = 0;
+                    s.net_speed = 0.0;
+                    s.net_cur = "Menyiapkan...".into();
+                }
+            } else if ui
+                .add_sized([ui.available_width(), 48.0], Button::new(tr("BATALKAN")))
+                .clicked()
+            {
+                act(acts, "NET_CANCEL");
+            }
         }
     });
 
@@ -1753,6 +1772,8 @@ fn draw_preview(ui: &mut Ui, s: &mut State, us: &mut UiState, dark: bool, acts: 
         s.pv_dirty = false;
         us.pv_zoom = 1.0;
         us.pv_pan = Vec2::ZERO;
+        us.pv_drag_start = None;
+        us.pv_drag_last = None;
     }
     ui.horizontal_wrapped(|ui| {
         let bclose = Button::new(RichText::new(tr("Tutup")).color(Color32::WHITE)).fill(acc);
@@ -1799,6 +1820,37 @@ fn draw_preview(ui: &mut Ui, s: &mut State, us: &mut UiState, dark: bool, acts: 
     let (rect, resp) = ui.allocate_exact_size(area, Sense::click_and_drag());
     let p = ui.painter_at(rect);
     p.rect_filled(rect, 0.0, Color32::from_rgb(18, 18, 18));
+
+    if resp.drag_started() {
+        us.pv_drag_start = ui
+            .input(|i| i.pointer.press_origin())
+            .or(resp.interact_pointer_pos());
+    }
+    if resp.dragged() {
+        if let Some(p) = resp
+            .interact_pointer_pos()
+            .or(ui.input(|i| i.pointer.latest_pos()))
+        {
+            us.pv_drag_last = Some(p);
+        }
+    }
+    if resp.drag_stopped() {
+        if us.pv_zoom <= 1.01 && s.pv_cnt > 1 {
+            let end = resp
+                .interact_pointer_pos()
+                .or(ui.input(|i| i.pointer.latest_pos()))
+                .or(us.pv_drag_last);
+            if let (Some(a), Some(b)) = (us.pv_drag_start, end) {
+                let dx = b.x - a.x;
+                let dy = b.y - a.y;
+                if dx.abs() > 90.0 && dx.abs() > dy.abs() * 1.5 {
+                    act(acts, if dx < 0.0 { "PV|NEXT" } else { "PV|PREV" });
+                }
+            }
+        }
+        us.pv_drag_start = None;
+        us.pv_drag_last = None;
+    }
 
     if let Some(tex) = s.pv_tex.as_ref() {
         if s.pv_w > 0 && s.pv_h > 0 {
@@ -2005,7 +2057,7 @@ fn draw_header(ui: &mut Ui, s: &mut State, us: &mut UiState, dark: bool, acts: &
         } else if was_open {
             let rect = resp.map(|r| r.response.rect).unwrap_or(egui::Rect::NOTHING);
             let clicked_out = ui.ctx().input(|i| {
-                i.pointer.any_click()
+                i.pointer.any_pressed()
                     && i.pointer
                         .interact_pos()
                         .map_or(false, |p| !rect.contains(p))
@@ -2191,3 +2243,7 @@ pub fn draw(ctx: &Context, s: &mut State, us: &mut UiState) {
 
     s.actions.extend(acts);
 }
+
+#[cfg(test)]
+#[path = "ui_tests.rs"]
+mod ui_tests;

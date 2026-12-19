@@ -260,6 +260,7 @@ pub extern "system" fn Java_com_udyneos_airftp_Native_initGl(
         Err(_) => return,
     };
     let ctx = egui::Context::default();
+    ctx.options_mut(|o| o.input_options.max_click_duration = 0.5);
     configure_fonts(&ctx);
     {
         let mut s = lock_state();
