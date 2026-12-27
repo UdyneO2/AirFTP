@@ -73,7 +73,7 @@ fun AirCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(actualRadius),
         color = backgroundColor,
-        border = BorderStroke(MotionTokens.BorderWidth, borderColor),
+        border = BorderStroke(layout.borderWidth, borderColor),
         shadowElevation = elevation
     ) {
         Column(
@@ -91,24 +91,26 @@ fun PressableCardButton(
     containerColor: Color = AirFtpTheme.colors.primary,
     contentColor: Color = AirFtpTheme.colors.onPrimary,
     borderColor: Color? = null,
-    radius: Dp = MotionTokens.InnerRadius,
+    radius: Dp = Dp.Unspecified,
     content: @Composable () -> Unit
 ) {
+    val layout = AirFtpTheme.layout
+    val actualRadius = if (radius == Dp.Unspecified) layout.buttonRadius else radius
     val interaction = remember { MutableInteractionSource() }
     Surface(
         modifier = modifier
             .pressScale(interaction)
-            .clip(RoundedCornerShape(radius))
+            .clip(RoundedCornerShape(actualRadius))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 enabled = enabled,
                 onClick = onClick
             ),
-        shape = RoundedCornerShape(radius),
+        shape = RoundedCornerShape(actualRadius),
         color = if (enabled) containerColor else AirFtpTheme.colors.surfaceSubtle,
         contentColor = if (enabled) contentColor else AirFtpTheme.colors.textTertiary,
-        border = borderColor?.let { BorderStroke(MotionTokens.BorderWidth, it) }
+        border = borderColor?.let { BorderStroke(layout.borderWidth, it) }
     ) {
         Box(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -129,14 +131,19 @@ fun IconChipButton(
     containerColor: Color = AirFtpTheme.colors.surfaceSubtle,
     borderColor: Color = AirFtpTheme.colors.border
 ) {
+    val layout = AirFtpTheme.layout
+    val chipShape = when (layout.themeStyle) {
+        "xiaomi", "oneui" -> CircleShape
+        else -> RoundedCornerShape(layout.compactRadius)
+    }
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .size(40.dp)
             .pressScale(interaction, 0.92f)
-            .clip(RoundedCornerShape(MotionTokens.CompactRadius))
+            .clip(chipShape)
             .background(containerColor)
-            .border(MotionTokens.BorderWidth, borderColor, RoundedCornerShape(MotionTokens.CompactRadius))
+            .border(layout.borderWidth, borderColor, chipShape)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -146,6 +153,75 @@ fun IconChipButton(
             tint = tint,
             modifier = Modifier.size(19.dp)
         )
+    }
+}
+
+@Composable
+fun ThemedIconBadge(
+    icon: ImageVector,
+    contentDescription: String?,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+    softBackground: Color? = null
+) {
+    val layout = AirFtpTheme.layout
+    when (layout.iconBadgeStyle) {
+        "ios_solid" -> {
+            Box(
+                modifier = modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(layout.iconBadgeRadius))
+                    .background(accentColor),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = Color.White,
+                    modifier = Modifier.size(layout.iconSize)
+                )
+            }
+        }
+        "circle_tint" -> {
+            Box(
+                modifier = modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(softBackground ?: accentColor.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = accentColor,
+                    modifier = Modifier.size(layout.iconSize)
+                )
+            }
+        }
+        "soft_squircle" -> {
+            Box(
+                modifier = modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(layout.iconBadgeRadius))
+                    .background(softBackground ?: accentColor.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = accentColor,
+                    modifier = Modifier.size(layout.iconSize)
+                )
+            }
+        }
+        else -> {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = accentColor,
+                modifier = modifier.size(layout.iconSize)
+            )
+        }
     }
 }
 

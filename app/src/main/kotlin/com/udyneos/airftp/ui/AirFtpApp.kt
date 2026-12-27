@@ -84,6 +84,8 @@ fun AirFtpApp(
 ) {
     AirFtpTheme(darkTheme = state.dark, themeStyle = state.themeStyle, compactLayout = state.compactLayout, blurEnabled = state.blurEnabled) {
         val colors = AirFtpTheme.colors
+        val layout = AirFtpTheme.layout
+        val navIndicator = if (layout.navIndicatorVisible) colors.primarySoft else androidx.compose.ui.graphics.Color.Transparent
         val config = LocalConfiguration.current
         val useRail = config.screenWidthDp >= 600
         var showTransfers by remember { mutableStateOf(false) }
@@ -123,7 +125,7 @@ fun AirFtpApp(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(colors.surface)
-                            .border(MotionTokens.BorderWidth, colors.border)
+                            .border(layout.borderWidth, colors.border)
                             .navigationBarsPadding()
                     ) {
                         NavigationBar(
@@ -152,7 +154,7 @@ fun AirFtpApp(
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = colors.primary,
                                         selectedTextColor = colors.primary,
-                                        indicatorColor = colors.primarySoft,
+                                        indicatorColor = navIndicator,
                                         unselectedIconColor = colors.textTertiary,
                                         unselectedTextColor = colors.textTertiary
                                     )
@@ -198,7 +200,7 @@ fun AirFtpApp(
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = colors.primary,
                                     selectedTextColor = colors.primary,
-                                    indicatorColor = colors.primarySoft,
+                                    indicatorColor = navIndicator,
                                     unselectedIconColor = colors.textTertiary,
                                     unselectedTextColor = colors.textTertiary
                                 )

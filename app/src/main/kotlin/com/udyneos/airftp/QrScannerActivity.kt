@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -40,23 +42,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.google.zxing.BarcodeFormat
 import com.journeyapps.barcodescanner.BarcodeCallback
 import com.journeyapps.barcodescanner.BarcodeResult
 import com.journeyapps.barcodescanner.DecoratedBarcodeView
 import com.journeyapps.barcodescanner.DefaultDecoderFactory
+import com.journeyapps.barcodescanner.camera.CameraSettings
 import com.udyneos.airftp.ui.components.IconChipButton
 import com.udyneos.airftp.ui.components.PressableCardButton
 import com.udyneos.airftp.ui.icons.AppIcons
@@ -77,7 +82,9 @@ class QrScannerActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasCamera = granted
-        if (granted) barcodeView?.resume()
+        if (granted) {
+            barcodeView?.post { barcodeView?.resume() }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -107,7 +114,9 @@ class QrScannerActivity : ComponentActivity() {
                     onRequestPermission = { permLauncher.launch(Manifest.permission.CAMERA) },
                     onAttachView = { view ->
                         barcodeView = view
-                        if (hasCamera) view.resume()
+                        if (hasCamera) {
+                            view.post { view.resume() }
+                        }
                     },
                     onResult = { value ->
                         if (!delivered && value.isNotBlank()) {
@@ -123,7 +132,9 @@ class QrScannerActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (hasCamera) barcodeView?.resume()
+        if (hasCamera) {
+            barcodeView?.post { barcodeView?.resume() }
+        }
     }
 
     override fun onPause() {
@@ -143,10 +154,27 @@ private fun QrScannerScreen(
     onResult: (String) -> Unit
 ) {
     val colors = AirFtpTheme.colors
+    val lifecycleOwner = LocalLifecycleOwner.current
     var viewRef by remember { mutableStateOf<DecoratedBarcodeView?>(null) }
 
-    DisposableEffect(viewRef) {
-        onDispose { viewRef?.pause() }
+    DisposableEffect(lifecycleOwner, viewRef, hasCamera) {
+        val view = viewRef
+        val observer = LifecycleEventObserver { _, event ->
+            if (view == null) return@LifecycleEventObserver
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> if (hasCamera) view.post { view.resume() }
+                Lifecycle.Event.ON_PAUSE -> view.pause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (view != null && hasCamera) {
+            view.post { view.resume() }
+        }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            view?.pause()
+        }
     }
 
     Box(
@@ -158,10 +186,17 @@ private fun QrScannerScreen(
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
-                    DecoratedBarcodeView(ctx).apply {
-                        barcodeView.decoderFactory = DefaultDecoderFactory(listOf(BarcodeFormat.QR_CODE))
-                        statusView.visibility = android.view.View.GONE
-                        viewFinder.visibility = android.view.View.GONE
+                    val view = LayoutInflater.from(ctx)
+                        .inflate(R.layout.view_qr_scanner, null, false) as DecoratedBarcodeView
+                    view.apply {
+                        barcodeView.cameraSettings = CameraSettings().apply {
+                            requestedCameraId = 0
+                            isAutoFocusEnabled = true
+                        }
+                        barcodeView.decoderFactory =
+                            DefaultDecoderFactory(listOf(BarcodeFormat.QR_CODE))
+                        statusView.visibility = View.GONE
+                        viewFinder.visibility = View.GONE
                         decodeContinuous(object : BarcodeCallback {
                             override fun barcodeResult(result: BarcodeResult?) {
                                 val text = result?.text ?: return
@@ -174,20 +209,27 @@ private fun QrScannerScreen(
                 }
             )
 
-            // Scrim with rounded cutout and hairline corner brackets
-            Canvas(modifier = Modifier.fillMaxSize()) {
+            // Scrim with guaranteed transparent rounded cutout (Offscreen layer + BlendMode.Clear)
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+            ) {
                 val frameSize = size.minDimension * 0.66f
                 val left = (size.width - frameSize) / 2f
                 val top = (size.height - frameSize) / 2f - size.height * 0.04f
-                val rect = Rect(left, top, left + frameSize, top + frameSize)
+                val right = left + frameSize
+                val bottom = top + frameSize
                 val corner = 24.dp.toPx()
 
-                val cutout = Path().apply {
-                    addRoundRect(RoundRect(rect, CornerRadius(corner, corner)))
-                }
-                clipPath(cutout, clipOp = ClipOp.Difference) {
-                    drawRect(Color(0x990D1117))
-                }
+                drawRect(Color(0x990D1117))
+                drawRoundRect(
+                    color = Color.Transparent,
+                    topLeft = Offset(left, top),
+                    size = Size(frameSize, frameSize),
+                    cornerRadius = CornerRadius(corner, corner),
+                    blendMode = BlendMode.Clear
+                )
 
                 val bracket = 28.dp.toPx()
                 val stroke = 3.dp.toPx()
@@ -197,14 +239,14 @@ private fun QrScannerScreen(
                 drawLine(accent, Offset(left, top + bracket), Offset(left, top + corner * 0.35f), stroke, StrokeCap.Round)
                 drawLine(accent, Offset(left + corner * 0.35f, top), Offset(left + bracket, top), stroke, StrokeCap.Round)
                 // Top-right
-                drawLine(accent, Offset(rect.right - bracket, top), Offset(rect.right - corner * 0.35f, top), stroke, StrokeCap.Round)
-                drawLine(accent, Offset(rect.right, top + corner * 0.35f), Offset(rect.right, top + bracket), stroke, StrokeCap.Round)
+                drawLine(accent, Offset(right - bracket, top), Offset(right - corner * 0.35f, top), stroke, StrokeCap.Round)
+                drawLine(accent, Offset(right, top + corner * 0.35f), Offset(right, top + bracket), stroke, StrokeCap.Round)
                 // Bottom-left
-                drawLine(accent, Offset(left, rect.bottom - bracket), Offset(left, rect.bottom - corner * 0.35f), stroke, StrokeCap.Round)
-                drawLine(accent, Offset(left + corner * 0.35f, rect.bottom), Offset(left + bracket, rect.bottom), stroke, StrokeCap.Round)
+                drawLine(accent, Offset(left, bottom - bracket), Offset(left, bottom - corner * 0.35f), stroke, StrokeCap.Round)
+                drawLine(accent, Offset(left + corner * 0.35f, bottom), Offset(left + bracket, bottom), stroke, StrokeCap.Round)
                 // Bottom-right
-                drawLine(accent, Offset(rect.right - bracket, rect.bottom), Offset(rect.right - corner * 0.35f, rect.bottom), stroke, StrokeCap.Round)
-                drawLine(accent, Offset(rect.right, rect.bottom - corner * 0.35f), Offset(rect.right, rect.bottom - bracket), stroke, StrokeCap.Round)
+                drawLine(accent, Offset(right - bracket, bottom), Offset(right - corner * 0.35f, bottom), stroke, StrokeCap.Round)
+                drawLine(accent, Offset(right, bottom - corner * 0.35f), Offset(right, bottom - bracket), stroke, StrokeCap.Round)
             }
         } else {
             Column(

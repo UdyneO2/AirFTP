@@ -3,6 +3,8 @@ package com.udyneos.airftp.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,9 +41,11 @@ import com.udyneos.airftp.ui.components.AirCard
 import com.udyneos.airftp.ui.components.PressableCardButton
 import com.udyneos.airftp.ui.components.SectionHeader
 import com.udyneos.airftp.ui.components.StatusPill
+import com.udyneos.airftp.ui.components.ThemedIconBadge
 import com.udyneos.airftp.ui.icons.AppIcons
 import com.udyneos.airftp.ui.theme.AirFtpTheme
 import com.udyneos.airftp.ui.theme.MotionTokens
+import com.udyneos.airftp.ui.theme.themeDisplayName
 
 @Composable
 fun SettingsScreen(
@@ -80,7 +85,7 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(layout.innerRadius))
                             .background(colors.background)
-                            .border(MotionTokens.BorderWidth, colors.border, RoundedCornerShape(layout.innerRadius))
+                            .border(layout.borderWidth, colors.border, RoundedCornerShape(layout.innerRadius))
                             .padding(12.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -106,32 +111,39 @@ fun SettingsScreen(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(MotionTokens.CompactRadius))
                                     .background(colors.surface)
-                                    .border(MotionTokens.BorderWidth, colors.border, RoundedCornerShape(MotionTokens.CompactRadius))
+                                    .border(layout.borderWidth, colors.border, RoundedCornerShape(layout.compactRadius))
                                     .padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column {
-                                    Text(
-                                        text = when (state.themeStyle) {
-                                            "material_you" -> "Material You"
-                                            "liquid_glass" -> "Liquid Glass"
-                                            else -> "Modern"
-                                        },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = colors.textPrimary
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    ThemedIconBadge(
+                                        icon = AppIcons.WifiAir,
+                                        contentDescription = null,
+                                        accentColor = colors.primary,
+                                        softBackground = colors.primarySoft
                                     )
-                                    Text(
-                                        text = if (state.compactLayout) "Layout Padat" else "Layout Lega",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.textSecondary
-                                    )
+                                    Column {
+                                        Text(
+                                            text = themeDisplayName(state.themeStyle),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = colors.textPrimary
+                                        )
+                                        Text(
+                                            text = if (state.compactLayout) "Layout Padat" else "Layout Lega",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.textSecondary
+                                        )
+                                    }
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(layout.buttonRadius))
                                         .background(colors.primary)
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
                                     Text(
                                         text = "Tombol",
@@ -152,25 +164,27 @@ fun SettingsScreen(
                         color = colors.textSecondary
                     )
                     Spacer(modifier = Modifier.height(6.dp))
+                    val themeOptions = listOf(
+                        "modern" to "Modern",
+                        "material_you" to "Material You",
+                        "liquid_glass" to "Liquid Glass",
+                        "oneui" to "One UI",
+                        "ios" to "iOS",
+                        "xiaomi" to "Xiaomi"
+                    )
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilterChip(
-                            selected = state.themeStyle == "modern",
-                            onClick = { actions.dispatch("THEME|modern") },
-                            label = { Text("Modern") }
-                        )
-                        FilterChip(
-                            selected = state.themeStyle == "material_you",
-                            onClick = { actions.dispatch("THEME|material_you") },
-                            label = { Text("Material You") }
-                        )
-                        FilterChip(
-                            selected = state.themeStyle == "liquid_glass",
-                            onClick = { actions.dispatch("THEME|liquid_glass") },
-                            label = { Text("Liquid Glass") }
-                        )
+                        themeOptions.forEach { (key, label) ->
+                            FilterChip(
+                                selected = state.themeStyle == key,
+                                onClick = { actions.dispatch("THEME|$key") },
+                                label = { Text(label) }
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -201,6 +215,7 @@ fun SettingsScreen(
 
                     SettingsToggleRow(
                         icon = AppIcons.Moon,
+                        accentColor = colors.warning,
                         title = "Mode Gelap",
                         subtitle = "Tema gelap",
                         checked = state.dark,
@@ -209,6 +224,7 @@ fun SettingsScreen(
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = colors.border)
                     SettingsToggleRow(
                         icon = AppIcons.Eye,
+                        accentColor = colors.success,
                         title = "Efek Blur & Transparan",
                         subtitle = "Matikan jika terasa berat di perangkat",
                         checked = state.blurEnabled,
@@ -250,6 +266,7 @@ fun SettingsScreen(
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = colors.border)
                     SettingsToggleRow(
                         icon = AppIcons.Shield,
+                        accentColor = colors.success,
                         title = "Izinkan Jelajah Remote",
                         subtitle = "Akses folder dari perangkat lain",
                         checked = state.allowBrowse,
@@ -258,6 +275,7 @@ fun SettingsScreen(
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = colors.border)
                     SettingsToggleRow(
                         icon = AppIcons.FileApk,
+                        accentColor = colors.warning,
                         title = "Pasang APK lewat Shizuku",
                         subtitle = "Pasang tanpa dialog sistem",
                         checked = state.instShizuku,
@@ -304,6 +322,7 @@ fun SettingsScreen(
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = colors.border)
                     SettingsToggleRow(
                         icon = AppIcons.Trash,
+                        accentColor = colors.danger,
                         title = "Tempat Sampah",
                         subtitle = "Simpan item terhapus ke .Sampah",
                         checked = state.useTrash,
@@ -397,7 +416,8 @@ private fun SettingsToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    accentColor: Color = AirFtpTheme.colors.primary
 ) {
     val colors = AirFtpTheme.colors
     Row(
@@ -405,7 +425,7 @@ private fun SettingsToggleRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
+        ThemedIconBadge(icon = icon, contentDescription = null, accentColor = accentColor)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -432,7 +452,8 @@ private fun SettingsActionRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    accentColor: Color = AirFtpTheme.colors.primary
 ) {
     val colors = AirFtpTheme.colors
     Row(
@@ -443,7 +464,7 @@ private fun SettingsActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
+        ThemedIconBadge(icon = icon, contentDescription = null, accentColor = accentColor)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
