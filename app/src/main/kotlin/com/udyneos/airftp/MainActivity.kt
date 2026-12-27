@@ -1,7 +1,15 @@
 package com.udyneos.airftp
 
 import android.Manifest
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import android.content.ClipboardManager
+import com.udyneos.airftp.ui.AirFtpActions
+import com.udyneos.airftp.ui.AirFtpApp
+import com.udyneos.airftp.ui.ComposeUiBridge
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ComponentName
@@ -52,7 +60,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
+    private val ui = ComposeUiBridge()
     private class ApkEntry(
         val label: String, val pkg: String, val ver: String, val verCode: Long, val paths: List<String>,
         val size: Long, val system: Boolean, val minSdk: Int, val targetSdk: Int
@@ -133,12 +142,11 @@ class MainActivity : Activity() {
     @Volatile private var bPath = "/sdcard"
     @Volatile private var bEntries: List<DirEntry> = emptyList()
 
-    private lateinit var glView: GLSurfaceView
     private var surfW = 1
     private var surfH = 1
 
     private val nsdh by lazy {
-        NsdHelper(this, { n, h, p -> onPeerFound(n, h, p, n) }, { onPeerLost(it) }, { Native.log(it) })
+        NsdHelper(this, { n, h, p -> onPeerFound(n, h, p, n) }, { onPeerLost(it) }, { ui.log(it) })
     }
 
     private fun makeArgs(suffix: String) =
@@ -159,8 +167,8 @@ class MainActivity : Activity() {
 
     private fun shizukuFail(msg: String) {
         bindFailed = true; bindingSince = 0L
-        Native.setShizuku(false, msg)
-        Native.setShizukuFailed(true)
+        ui.setShizuku(false, msg)
+        ui.setShizukuFailed(true)
     }
 
     private fun resetNet() { myPort = -1; curAddr = ""; curPin = ""; pushNetInfo() }
@@ -170,9 +178,9 @@ class MainActivity : Activity() {
             if (binder == null || !binder.pingBinder()) return
             svc = IFileService.Stub.asInterface(binder)
             bindingSince = 0L; bindFailed = false
-            Native.setShizukuFailed(false)
-            Native.setShizuku(true, "Shizuku terhubung")
-            Native.log("OK     service Shizuku aktif")
+            ui.setShizukuFailed(false)
+            ui.setShizuku(true, "Shizuku terhubung")
+            ui.log("OK     service Shizuku aktif")
             try { svc?.setAllowBrowse(allowBrowse) } catch (_: Throwable) {}
             fmLoad()
             paneLoad(0); paneLoad(1)
@@ -192,8 +200,8 @@ class MainActivity : Activity() {
         (svc as? ShellFallback)?.die()
         svc = null
         bindingSince = 0L; bindFailed = false; legacy = false
-        Native.setShizukuFailed(false)
-        Native.setShizuku(false, "Shizuku berhenti - start lagi lewat app Shizuku")
+        ui.setShizukuFailed(false)
+        ui.setShizuku(false, "Shizuku berhenti - start lagi lewat app Shizuku")
     }
     private val onPerm = Shizuku.OnRequestPermissionResultListener { _, result ->
         if (result == PackageManager.PERMISSION_GRANTED) { bindingSince = 0L; bindFailed = false }
@@ -202,40 +210,40 @@ class MainActivity : Activity() {
 
     private val fmCb = object : IProgressCallback.Stub() {
         override fun onProgress(current: String, done: Long, total: Long, bytesPerSec: Double) {
-            Native.setFmProgress(true, done, total, bytesPerSec, current)
+            ui.setFmProgress(true, done, total, bytesPerSec, current)
         }
-        override fun onLog(msg: String) { Native.log(msg) }
+        override fun onLog(msg: String) { ui.log(msg) }
         override fun onFinish(ok: Boolean, message: String, done: Long, total: Long) {
-            Native.setFmProgress(false, done, total, 0.0, "")
-            Native.log((if (ok) "OK     " else "ERR    ") + message)
+            ui.setFmProgress(false, done, total, 0.0, "")
+            ui.log((if (ok) "OK     " else "ERR    ") + message)
             fmLoad()
         }
     }
 
     private val apkCb = object : IProgressCallback.Stub() {
         override fun onProgress(current: String, done: Long, total: Long, bytesPerSec: Double) {
-            Native.setApkProgress(true, done, total, bytesPerSec, current)
+            ui.setApkProgress(true, done, total, bytesPerSec, current)
         }
-        override fun onLog(msg: String) { Native.log(msg) }
+        override fun onLog(msg: String) { ui.log(msg) }
         override fun onFinish(ok: Boolean, message: String, done: Long, total: Long) {
-            Native.log((if (ok) "OK     " else "ERR    ") + message)
+            ui.log((if (ok) "OK     " else "ERR    ") + message)
             val more = synchronized(apkQueue) { apkQueue.isNotEmpty() }
             if (ok && more) worker.execute { sendNextApkChunk() }
             else {
                 synchronized(apkQueue) { apkQueue.clear() }
-                Native.setApkProgress(false, done, total, 0.0, "")
+                ui.setApkProgress(false, done, total, 0.0, "")
             }
         }
     }
 
     private val netCb = object : IProgressCallback.Stub() {
         override fun onProgress(current: String, done: Long, total: Long, bytesPerSec: Double) {
-            Native.setNetProgress(true, done, total, bytesPerSec, current)
+            ui.setNetProgress(true, done, total, bytesPerSec, current)
         }
-        override fun onLog(msg: String) { Native.log(msg) }
+        override fun onLog(msg: String) { ui.log(msg) }
         override fun onFinish(ok: Boolean, message: String, done: Long, total: Long) {
-            Native.setNetProgress(false, done, total, 0.0, "")
-            Native.log((if (ok) "OK     " else "ERR    ") + message)
+            ui.setNetProgress(false, done, total, 0.0, "")
+            ui.log((if (ok) "OK     " else "ERR    ") + message)
             if (message.startsWith("Server dihentikan")) {
                 nsdh.unregister()
                 myPort = -1; curAddr = ""; curPin = ""
@@ -246,83 +254,57 @@ class MainActivity : Activity() {
 
     private val ftpCb = object : IProgressCallback.Stub() {
         override fun onProgress(current: String, done: Long, total: Long, bytesPerSec: Double) {
-            Native.setFtpProgress(true, done, total, bytesPerSec, current)
+            ui.setFtpProgress(true, done, total, bytesPerSec, current)
         }
-        override fun onLog(msg: String) { Native.log(msg) }
+        override fun onLog(msg: String) { ui.log(msg) }
         override fun onFinish(ok: Boolean, message: String, done: Long, total: Long) {
-            Native.setFtpProgress(false, done, total, 0.0, "")
-            Native.log((if (ok) "OK     " else "ERR    ") + message)
+            ui.setFtpProgress(false, done, total, 0.0, "")
+            ui.log((if (ok) "OK     " else "ERR    ") + message)
             paneLoad(0); paneLoad(1)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         loadSettings()
-        Native.setShizuku(false, "Menunggu Shizuku...")
-        Native.log("AirFTP v${BuildConfig.VERSION_NAME} siap")
+        ui.setShizuku(false, "Menunggu Shizuku...")
+        ui.log("AirFTP v${BuildConfig.VERSION_NAME} siap")
         bookmarks.addAll((prefs.getString("bookmarks", "") ?: "").split("\n").filter { it.isNotEmpty() })
-        Native.setBookmarks(bookmarks.toTypedArray())
-        try {
-            Native.setFonts(
-                assets.open("fonts/SourceSans3-Regular.ttf").use { it.readBytes() },
-                assets.open("fonts/SourceSans3-Semibold.ttf").use { it.readBytes() })
-        } catch (_: Throwable) {   }
+        ui.setBookmarks(bookmarks.toTypedArray())
         pushNetInfo()
         handlePairLink(intent)
 
-        glView = GLSurfaceView(this).apply {
-            setEGLContextClientVersion(3)
-            preserveEGLContextOnPause = true
-            setRenderer(object : GLSurfaceView.Renderer {
-                override fun onSurfaceCreated(gl: GL10?, c: EGLConfig?) {
-                    Native.initGl(resources.displayMetrics.density)
+        val actions = AirFtpActions(
+            dispatch = { cmd -> worker.execute { handle(cmd) } },
+            selectTab = { idx ->
+                ui.selectTab(idx)
+                when (idx) {
+                    1 -> worker.execute { fmLoad(); paneLoad(0); paneLoad(1) }
+                    2 -> worker.execute { loadApps() }
                 }
-                override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
-                    GLES30.glViewport(0, 0, w, h); surfW = w; surfH = h
+            },
+            dismissTextPrompt = { ui.dismissTextPrompt() },
+            dismissConfirmPrompt = { ui.dismissConfirmPrompt() },
+            onCopyText = { text, toastMsg ->
+                runOnUiThread {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("AirFTP", text))
+                    Toast.makeText(this, toastMsg, Toast.LENGTH_SHORT).show()
                 }
-                override fun onDrawFrame(gl: GL10?) {
-                    while (true) {
-                        val a = Native.pollAction()
-                        if (a.isEmpty()) break
-                        handle(a)
-                    }
-                    GLES30.glClearColor(0.06f, 0.06f, 0.08f, 1f)
-                    GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-                    Native.render(surfW, surfH)
-                }
-            })
-            renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
-            setOnTouchListener { _, e ->
-                val act = when (e.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> 0
-                    MotionEvent.ACTION_MOVE -> 1
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> 2
-                    else -> -1
-                }
-                if (act >= 0) {
-                    val x = e.x; val y = e.y
-                    queueEvent { Native.touch(act, x, y) }
-                }
-                true
-            }
-        }
+            },
+            onToggleApkSystem = { on -> apkSystem = on; ui.setApkSystem(on); worker.execute { applyApps() } },
+            onSetFmFilter = { v -> fmFilter = v; fmPublish() },
+            onSetApkFilter = { v -> apkFilter = v; worker.execute { applyApps() } }
+        )
 
-        val root = FrameLayout(this).apply {
-            setBackgroundColor(0xFF0078D7.toInt())
-            addView(glView, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            setOnApplyWindowInsetsListener { v, insets ->
-                val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                v.setPadding(b.left, b.top, b.right, b.bottom)
-                WindowInsets.CONSUMED
-            }
+        setContent {
+            val state by ui.state.collectAsState()
+            AirFtpApp(state = state, actions = actions)
         }
-        rootView = root
-        setContentView(root)
-        window.insetsController?.setSystemBarsAppearance(
-            0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
+        worker.execute { fmLoad(); paneLoad(0); paneLoad(1) }
         worker.execute { loadApps() }
         if (autoUpdate) shizukuWatch.schedule({ checkUpdate(false) }, 4, TimeUnit.SECONDS)
 
@@ -355,7 +337,7 @@ class MainActivity : Activity() {
                 .setOrientationLocked(false)
                 .initiateScan()
         } catch (t: Throwable) {
-            Native.log("ERR pemindai QR gagal dibuka: ${t.message}")
+            ui.log("ERR pemindai QR gagal dibuka: ${t.message}")
         }
     }
 
@@ -365,43 +347,43 @@ class MainActivity : Activity() {
         val text = com.google.zxing.integration.android.IntentIntegrator.parseActivityResult(requestCode, resultCode, data)?.contents
             ?: return
         val u = try { Uri.parse(text) } catch (_: Throwable) { null }
-        if (u == null) { Native.log("ERR QR tidak valid"); return }
+        if (u == null) { ui.log("ERR QR tidak valid"); return }
         pairFromUri(u)
     }
 
     private fun pairFromUri(u: Uri) {
-        if (u.scheme != "airftp" || u.host != "pair") { Native.log("ERR QR tidak valid"); return }
+        if (u.scheme != "airftp" || u.host != "pair") { ui.log("ERR QR tidak valid"); return }
         val host = u.getQueryParameter("h") ?: return
         val port = u.getQueryParameter("p")?.toIntOrNull() ?: return
         val pin = u.getQueryParameter("pin") ?: return
         val name = (u.getQueryParameter("n") ?: "").ifEmpty { host }.take(40)
         if (port !in 1..65535 || !Regex("[0-9]{1,3}(\\.[0-9]{1,3}){3}").matches(host) || !Regex("[0-9]{6}").matches(pin)) {
-            Native.log("ERR QR tidak valid"); return
+            ui.log("ERR QR tidak valid"); return
         }
         confirm("Pasangkan dengan $name?", "Alamat $host:$port. Pasangkan hanya dengan perangkat yang kamu kenal.", "Pasangkan") {
             Thread {
                 var waited = 0
                 while (svc == null && waited < 30_000) { Thread.sleep(250); waited += 250 }
                 val s = svc
-                if (s == null) { Native.log("ERR Shizuku belum siap"); return@Thread }
+                if (s == null) { ui.log("ERR Shizuku belum siap"); return@Thread }
                 val err = try { s.checkPair(host, port, pin, myName) } catch (t: Throwable) { t.message ?: "error" }
                 if (err.isEmpty()) {
                     addTarget(Peer(name, host, port, null), pin)
-                    Native.log("OK     pairing dengan $name ($host:$port) lewat QR")
-                    Native.selectTab(1)
-                } else Native.log("ERR pairing gagal: $err")
+                    ui.log("OK     pairing dengan $name ($host:$port) lewat QR")
+                    ui.selectTab(0)
+                } else ui.log("ERR pairing gagal: $err")
             }.start()
         }
     }
 
     override fun onResume() {
-        super.onResume(); glView.onResume(); checkNetPerm()
+        super.onResume(); Unit; checkNetPerm()
         probeJob = probeExec.scheduleWithFixedDelay({ probePeers() }, 5, 5, TimeUnit.SECONDS)
     }
     override fun onPause() {
         probeJob?.cancel(false); probeJob = null
         nsdh.stopDiscovery()
-        glView.onPause(); super.onPause()
+        Unit; super.onPause()
     }
 
     override fun onDestroy() {
@@ -434,18 +416,18 @@ class MainActivity : Activity() {
             }
             if (!Shizuku.pingBinder()) {
                 bindingSince = 0L
-                Native.setShizukuFailed(false)
-                Native.setShizuku(false, "Shizuku belum berjalan - buka app Shizuku lalu Start")
+                ui.setShizukuFailed(false)
+                ui.setShizuku(false, "Shizuku belum berjalan - buka app Shizuku lalu Start")
                 return
             }
             if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
                 if (Shizuku.shouldShowRequestPermissionRationale()) {
-                    Native.setShizuku(false, "Izin Shizuku ditolak - izinkan AirFTP di app Shizuku (otomatis tersambung)")
+                    ui.setShizuku(false, "Izin Shizuku ditolak - izinkan AirFTP di app Shizuku (otomatis tersambung)")
                     return
                 }
                 val now = SystemClock.elapsedRealtime()
                 if (now - permAskedAt > 15_000) { permAskedAt = now; Shizuku.requestPermission(reqShizuku) }
-                Native.setShizuku(false, "Menunggu izin Shizuku - ketuk Izinkan pada dialog")
+                ui.setShizuku(false, "Menunggu izin Shizuku - ketuk Izinkan pada dialog")
                 return
             }
             if (legacy || fbBusy || bindFailed) return
@@ -453,7 +435,7 @@ class MainActivity : Activity() {
             if (SystemClock.elapsedRealtime() - bindingSince > bindTimeoutMs) {
                 curArgs?.let { try { Shizuku.unbindUserService(it, conn, true) } catch (_: Throwable) {} }
                 curArgs = null
-                Native.log("Shizuku: bind UserService tidak merespons")
+                ui.log("Shizuku: bind UserService tidak merespons")
                 shizukuFail("Bind service Shizuku gagal. Coba Shizuku Legacy, atau Hubungkan Shizuku untuk bind manual.")
             }
         } catch (t: Throwable) {
@@ -468,20 +450,20 @@ class MainActivity : Activity() {
         (svc as? ShellFallback)?.die()
         svc = null
         legacy = true; fbBusy = true; bindFailed = false
-        Native.setShizukuFailed(false)
-        Native.setShizuku(false, "Menyambung lewat Shizuku Legacy (Shizuku.Process)...")
+        ui.setShizukuFailed(false)
+        ui.setShizuku(false, "Menyambung lewat Shizuku Legacy (Shizuku.Process)...")
         Thread {
             try {
-                val s = ShellFallback.connect(this) { Native.log(it) }
+                val s = ShellFallback.connect(this) { ui.log(it) }
                 svc = s
-                Native.setShizuku(true, "Shizuku terhubung (mode Legacy)")
-                Native.log("OK     service aktif lewat Shizuku Legacy")
+                ui.setShizuku(true, "Shizuku terhubung (mode Legacy)")
+                ui.log("OK     service aktif lewat Shizuku Legacy")
                 try { s.setAllowBrowse(allowBrowse) } catch (_: Throwable) {}
                 fmLoad()
                 paneLoad(0); paneLoad(1)
             } catch (t: Throwable) {
                 legacy = false
-                Native.log("ERR    Shizuku Legacy: ${t.message}")
+                ui.log("ERR    Shizuku Legacy: ${t.message}")
                 shizukuFail("Shizuku Legacy gagal: ${t.message}")
             } finally {
                 fbBusy = false
@@ -494,8 +476,8 @@ class MainActivity : Activity() {
         val args = makeArgs("fs")
         curArgs = args
         bindingSince = SystemClock.elapsedRealtime()
-        Native.setShizukuFailed(false)
-        Native.setShizuku(false, "Menghubungkan service Shizuku...")
+        ui.setShizukuFailed(false)
+        ui.setShizuku(false, "Menghubungkan service Shizuku...")
         try { Shizuku.bindUserService(args, conn) }
         catch (t: Throwable) { shizukuFail("Gagal bind: ${t.message}") }
     }
@@ -511,7 +493,7 @@ class MainActivity : Activity() {
             "LEGACY" -> shizukuWatch.execute { startLegacy() }
             "OPEN_SHIZUKU" -> runOnUiThread {
                 val i = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
-                if (i != null) startActivity(i) else Native.log("ERR app Shizuku tidak ditemukan - pasang dari shizuku.rikka.app")
+                if (i != null) startActivity(i) else ui.log("ERR app Shizuku tidak ditemukan - pasang dari shizuku.rikka.app")
             }
             "CANCEL", "NET_CANCEL" -> {
                 if (qRun) qCancel = true
@@ -531,7 +513,7 @@ class MainActivity : Activity() {
             "SET" -> setPref(p[1], p[2] == "1")
             "LANG" -> { lang = (p.getOrNull(1) ?: "auto").take(8); prefs.edit().putString("lang", lang).apply(); pushSettings() }
             "SCAN_QR" -> scanQr()
-            "HAPTIC" -> runOnUiThread { glView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) }
+            "HAPTIC" -> runOnUiThread { window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) }
             "PV" -> when (p.getOrNull(1)) {
                 "CLOSE" -> closePreviewNow()
                 "NEXT" -> showPreview(pvIdx + 1)
@@ -541,15 +523,15 @@ class MainActivity : Activity() {
             "SET_NAME" -> askText("Nama perangkat", "nama", false, myName) { v ->
                 if (v.isNotEmpty()) { myName = v.take(40); prefs.edit().putString("devName", myName).apply(); pushSettings() }
             }
-            "TRASH_OPEN" -> { fmPath = trashDir; fmFilter = ""; worker.execute { try { svc?.mkdir(trashDir) } catch (_: Throwable) {}; fmLoad() }; Native.selectTab(0) }
+            "TRASH_OPEN" -> { fmPath = trashDir; fmFilter = ""; worker.execute { try { svc?.mkdir(trashDir) } catch (_: Throwable) {}; fmLoad() }; ui.selectTab(1) }
             "TRASH_EMPTY" -> confirm("Kosongkan tempat sampah?", "Semua isi dihapus permanen.", "Kosongkan") {
                 worker.execute {
                     val s = svc ?: return@execute
                     try {
                         val kids = s.list(trashDir).mapNotNull { parseEntry(it) }.map { joinPath(trashDir, it.name) }
-                        if (kids.isEmpty()) Native.log("Tempat sampah sudah kosong")
-                        else { Native.setFmProgress(true, 0, kids.size.toLong(), 0.0, "Mengosongkan sampah..."); s.deletePaths(kids.toTypedArray(), "", fmCb) }
-                    } catch (t: Throwable) { Native.log("ERR sampah: ${t.message}") }
+                        if (kids.isEmpty()) ui.log("Tempat sampah sudah kosong")
+                        else { ui.setFmProgress(true, 0, kids.size.toLong(), 0.0, "Mengosongkan sampah..."); s.deletePaths(kids.toTypedArray(), "", fmCb) }
+                    } catch (t: Throwable) { ui.log("ERR sampah: ${t.message}") }
                 }
             }
 
@@ -558,7 +540,7 @@ class MainActivity : Activity() {
             "NET_MANUAL" -> askText("Alamat penerima", "contoh 192.168.1.5:45123", false) { v ->
                 val i = v.lastIndexOf(':')
                 val port = if (i > 0) v.substring(i + 1).toIntOrNull() else null
-                if (port == null) Native.log("ERR format harus IP:port")
+                if (port == null) ui.log("ERR format harus IP:port")
                 else onPeerFound("Manual", v.substring(0, i), port, null)
             }
             "NET_PAIR" -> pair(p[1].toInt())
@@ -573,7 +555,7 @@ class MainActivity : Activity() {
             "RX_ON" -> worker.execute { listenNow() }
             "RX_OFF" -> worker.execute { stopListenNow() }
             "RX_BROWSE" -> {
-                allowBrowse = p[1] == "1"
+                allowBrowse = p[1] == "1"; ui.setAllowBrowse(allowBrowse)
                 try { svc?.setAllowBrowse(allowBrowse) } catch (_: Throwable) {}
             }
 
@@ -595,7 +577,7 @@ class MainActivity : Activity() {
                 val path = a.substringAfter("|")
                 if (!bookmarks.remove(path)) bookmarks.add(path)
                 prefs.edit().putString("bookmarks", bookmarks.joinToString("\n")).apply()
-                Native.setBookmarks(bookmarks.toTypedArray())
+                ui.setBookmarks(bookmarks.toTypedArray())
             }
 
             "BPURPOSE" -> {
@@ -632,22 +614,22 @@ class MainActivity : Activity() {
 
     private fun browse(path: String) = worker.execute {
         val s = svc
-        if (s == null) { Native.log("ERR Shizuku belum siap"); return@execute }
+        if (s == null) { ui.log("ERR Shizuku belum siap"); return@execute }
         try {
             val list = s.browse(path).mapNotNull { parseEntry(it) }
             bPath = path
             bEntries = list
-            Native.setBrowser(true, bPurpose, path,
+            ui.setBrowser(true, bPurpose, path,
                 list.map { it.name }.toTypedArray(),
                 list.map { it.size }.toLongArray(),
                 BooleanArray(list.size) { list[it].isDir })
         } catch (t: Throwable) {
-            Native.log("ERR browse: ${t.message}")
+            ui.log("ERR browse: ${t.message}")
         }
     }
 
     private fun closeBrowser() {
-        Native.setBrowser(false, 0, "", emptyArray(), LongArray(0), BooleanArray(0))
+        ui.setBrowser(false, 0, "", emptyArray(), LongArray(0), BooleanArray(0))
     }
 
     private fun pickDir() {
@@ -655,13 +637,13 @@ class MainActivity : Activity() {
             2 -> {
                 recvDir = bPath
                 pushNetInfo()
-                Native.log("Folder penerimaan: $recvDir")
+                ui.log("Folder penerimaan: $recvDir")
             }
             5 -> {
                 xapkDir = bPath
                 prefs.edit().putString("xapkDir", xapkDir).apply()
                 pushSettings()
-                Native.log("Folder hasil backup: $xapkDir")
+                ui.log("Folder hasil backup: $xapkDir")
             }
         }
         closeBrowser()
@@ -679,7 +661,7 @@ class MainActivity : Activity() {
 
     private fun publishSendList() {
         val items = sendList.map { File(it) }
-        Native.setSendList(
+        ui.setSendList(
             sendList.map { (if (File(it).isDirectory) "[DIR] " else "") + it }.toTypedArray(),
             items.map { if (it.isFile) it.length() else 0L }.toLongArray()
         )
@@ -713,7 +695,7 @@ class MainActivity : Activity() {
         val msg = "Wi-Fi: " + (if (ip != null) "terhubung ($ip)" else "TIDAK terhubung") +
                 "\nIzin perangkat sekitar: " + (if (nearby) "OK" else "belum diberikan")
         netReady = ip != null && nearby
-        Native.setNetPerm(netReady, msg)
+        ui.setNetPerm(netReady, msg)
         ensureDiscovery()
     }
 
@@ -745,7 +727,7 @@ class MainActivity : Activity() {
 
     private fun publishPeers() {
         val names = synchronized(peers) { peers.map { "${it.name}  (${it.host}:${it.port})" } }
-        Native.setPeers(names.toTypedArray())
+        ui.setPeers(names.toTypedArray())
     }
 
     private fun probePeers() {
@@ -773,20 +755,20 @@ class MainActivity : Activity() {
     @Volatile private var curPin = ""
     private val listeningNow get() = myPort > 0
 
-    private fun pushNetInfo() = Native.setNetInfo(curAddr, curPin, recvDir, listeningNow, paired?.name ?: "")
+    private fun pushNetInfo() = ui.setNetInfo(curAddr, curPin, recvDir, listeningNow, paired?.name ?: "")
 
     private fun pair(i: Int) {
         val peer = synchronized(peers) { peers.getOrNull(i) } ?: return
         askText("PIN dari ${peer.name}", "6 digit", true) { pin ->
             worker.execute {
                 val s = svc
-                if (s == null) { Native.log("ERR Shizuku belum siap"); return@execute }
+                if (s == null) { ui.log("ERR Shizuku belum siap"); return@execute }
                 val err = try { s.checkPair(peer.host, peer.port, pin, myName) } catch (t: Throwable) { t.message ?: "error" }
                 if (err.isEmpty()) {
                     addTarget(peer, pin)
-                    Native.log("OK     pairing dengan ${peer.name} (${peer.host}:${peer.port})")
+                    ui.log("OK     pairing dengan ${peer.name} (${peer.host}:${peer.port})")
                 } else {
-                    Native.log("ERR pairing gagal: $err")
+                    ui.log("ERR pairing gagal: $err")
                 }
             }
         }
@@ -804,7 +786,7 @@ class MainActivity : Activity() {
     private fun publishTargets() {
         val l = synchronized(targets) { targets.toList() }
         val act = l.indexOfFirst { it.peer === paired }
-        Native.setTargets(l.map { it.peer.name }.toTypedArray(), IntArray(l.size) { l[it].state },
+        ui.setTargets(l.map { it.peer.name }.toTypedArray(), IntArray(l.size) { l[it].state },
             BooleanArray(l.size) { l[it].on }, act)
     }
 
@@ -819,14 +801,14 @@ class MainActivity : Activity() {
         if (qRun) return
         val list = synchronized(targets) { targets.filter { it.on && (!onlyFailed || it.state == 3) } }
         if (s == null || list.isEmpty() || sendList.isEmpty()) {
-            Native.setNetProgress(false, 0, 0, 0.0, "")
-            Native.log("ERR pilih perangkat dan file dulu"); return
+            ui.setNetProgress(false, 0, 0, 0.0, "")
+            ui.log("ERR pilih perangkat dan file dulu"); return
         }
         qRun = true; qCancel = false; qTotal = list.size
         list.forEach { it.state = 0 }
         synchronized(sendQueue) { sendQueue.clear(); sendQueue.addAll(list) }
         publishTargets()
-        Native.setNetProgress(true, 0, 0, 0.0, "Menyiapkan...")
+        ui.setNetProgress(true, 0, 0, 0.0, "Menyiapkan...")
         runHead(0)
     }
 
@@ -835,8 +817,8 @@ class MainActivity : Activity() {
         synchronized(sendQueue) { sendQueue.clear() }
         val l = synchronized(targets) { targets.toList() }
         val ok = l.count { it.state == 2 }; val bad = l.count { it.state == 3 }
-        if (l.size > 1 || bad > 0) Native.log("Antrean selesai: $ok berhasil, $bad gagal")
-        Native.setNetProgress(false, 0, 0, 0.0, "")
+        if (l.size > 1 || bad > 0) ui.log("Antrean selesai: $ok berhasil, $bad gagal")
+        ui.setNetProgress(false, 0, 0, 0.0, "")
         publishTargets()
     }
 
@@ -846,17 +828,17 @@ class MainActivity : Activity() {
         if (t == null || qCancel || s == null) { endQueue(); return }
         t.state = 1; publishTargets()
         val idx = qTotal - synchronized(sendQueue) { sendQueue.size } + 1
-        if (attempt == 0) Native.log("Mengirim ${sendList.size} item ke ${t.peer.name} ($idx/$qTotal)")
+        if (attempt == 0) ui.log("Mengirim ${sendList.size} item ke ${t.peer.name} ($idx/$qTotal)")
         val cb = object : IProgressCallback.Stub() {
             override fun onProgress(current: String, done: Long, total: Long, bytesPerSec: Double) {
-                Native.setNetProgress(true, done, total, bytesPerSec, "[$idx/$qTotal] ${t.peer.name}: $current")
+                ui.setNetProgress(true, done, total, bytesPerSec, "[$idx/$qTotal] ${t.peer.name}: $current")
             }
-            override fun onLog(msg: String) { Native.log(msg) }
+            override fun onLog(msg: String) { ui.log(msg) }
             override fun onFinish(ok: Boolean, message: String, done: Long, total: Long) {
                 if (!ok && message == "Transfer lain masih berjalan" && attempt < 12 && !qCancel) {
                     Thread { Thread.sleep(350); runHead(attempt + 1) }.start(); return
                 }
-                Native.log((if (ok) "OK     " else "ERR    ") + t.peer.name + ": " + message)
+                ui.log((if (ok) "OK     " else "ERR    ") + t.peer.name + ": " + message)
                 t.state = if (ok) 2 else 3
                 synchronized(sendQueue) { if (sendQueue.isNotEmpty()) sendQueue.removeAt(0) }
                 publishTargets()
@@ -866,7 +848,7 @@ class MainActivity : Activity() {
         try {
             s.send(t.peer.host, t.peer.port, t.pin, myName, sendList.toTypedArray(), cb)
         } catch (th: Throwable) {
-            Native.log("ERR kirim ke ${t.peer.name}: ${th.message}")
+            ui.log("ERR kirim ke ${t.peer.name}: ${th.message}")
             t.state = 3
             synchronized(sendQueue) { if (sendQueue.isNotEmpty()) sendQueue.removeAt(0) }
             publishTargets()
@@ -876,8 +858,8 @@ class MainActivity : Activity() {
 
     private fun listenNow() {
         val s = svc
-        if (s == null) { Native.log("ERR Shizuku belum siap"); return }
-        if (recvDir.isEmpty()) { Native.log("ERR pilih folder tujuan dulu"); return }
+        if (s == null) { ui.log("ERR Shizuku belum siap"); return }
+        if (recvDir.isEmpty()) { ui.log("ERR pilih folder tujuan dulu"); return }
         try {
             val pin = String.format("%06d", SecureRandom().nextInt(1_000_000))
             val port = s.listen(recvDir, pin, myName, netCb)
@@ -887,9 +869,9 @@ class MainActivity : Activity() {
             curAddr = "$ip:$port"; curPin = pin
             nsdh.register("AirFTP-$myName", port)
             pushNetInfo()
-            Native.log("Menunggu pengirim di $ip:$port - PIN $pin")
+            ui.log("Menunggu pengirim di $ip:$port - PIN $pin")
         } catch (t: Throwable) {
-            Native.log("ERR listen: ${t.message}")
+            ui.log("ERR listen: ${t.message}")
         }
     }
 
@@ -898,7 +880,7 @@ class MainActivity : Activity() {
         nsdh.unregister()
         myPort = -1; curAddr = ""; curPin = ""
         pushNetInfo()
-        Native.setNetProgress(false, 0, 0, 0.0, "")
+        ui.setNetProgress(false, 0, 0, 0.0, "")
     }
 
     private fun disconnectPeer(i: Int) {
@@ -908,23 +890,8 @@ class MainActivity : Activity() {
         publishTargets(); pushNetInfo()
     }
 
-    private fun askText(title: String, hint: String, numeric: Boolean, initial: String = "", onOk: (String) -> Unit) = runOnUiThread {
-        val et = EditText(this).apply {
-            this.hint = hint
-            if (initial.isNotEmpty()) { setText(initial); setSelection(initial.length) }
-            setSingleLine()
-            if (numeric) inputType = InputType.TYPE_CLASS_NUMBER
-        }
-        val box = FrameLayout(this).apply {
-            setPadding(48, 16, 48, 0)
-            addView(et)
-        }
-        AlertDialog.Builder(this)
-            .setTitle(tr(title))
-            .setView(box)
-            .setPositiveButton("OK") { _, _ -> onOk(et.text.toString().trim()) }
-            .setNegativeButton(tr("Batal"), null)
-            .showGlass(dark)
+    private fun askText(title: String, hint: String, numeric: Boolean, initial: String = "", onOk: (String) -> Unit) {
+        ui.showTextPrompt(tr(title), tr(hint), numeric, initial, onOk)
     }
 
     private fun joinPath(dir: String, name: String) = if (dir.endsWith("/")) dir + name else "$dir/$name"
@@ -956,7 +923,7 @@ class MainActivity : Activity() {
             } catch (t: Throwable) { err = t.message ?: "error" }
             if (p.ver.get() != v) return@execute
             p.entries = list
-            Native.setPane(i, path, remote, err,
+            ui.setPane(i, path, remote, err,
                 list.map { it.name }.toTypedArray(),
                 list.map { it.size }.toLongArray(),
                 BooleanArray(list.size) { list[it].isDir })
@@ -1003,8 +970,8 @@ class MainActivity : Activity() {
     }
 
     private fun ftpFail(msg: String) {
-        Native.log("ERR    $msg")
-        Native.setFtpProgress(false, 0, 0, 0.0, "")
+        ui.log("ERR    $msg")
+        ui.setFtpProgress(false, 0, 0, 0.0, "")
     }
 
     private fun ftpTransfer(from: Int, move: Boolean, idx: List<Int>) {
@@ -1027,17 +994,17 @@ class MainActivity : Activity() {
                         srcs += full
                         dsts += joinPath(dst.path, if (move) n else uniqueName(n, used))
                     }
-                    Native.log("Mulai: ${srcs.size} item, ${if (move) "pindah" else "salin"} ke ${dst.path}")
+                    ui.log("Mulai: ${srcs.size} item, ${if (move) "pindah" else "salin"} ke ${dst.path}")
                     s.start(srcs.toTypedArray(), dsts.toTypedArray(), move, ftpCb)
                 }
                 peer == null -> ftpFail("Belum terhubung ke perangkat lain")
                 !src.remote -> {
-                    Native.log("Kirim ${names.size} item ke ${peer.name}:${dst.path}")
+                    ui.log("Kirim ${names.size} item ke ${peer.name}:${dst.path}")
                     s.push(peer.host, peer.port, pairedPin, myName,
                         names.map { joinPath(src.path, it) }.toTypedArray(), dst.path, ftpCb)
                 }
                 else -> {
-                    Native.log("Ambil ${names.size} item dari ${peer.name} ke ${dst.path}")
+                    ui.log("Ambil ${names.size} item dari ${peer.name} ke ${dst.path}")
                     s.pull(peer.host, peer.port, pairedPin, myName,
                         names.map { joinPath(src.path, it) }.toTypedArray(), dst.path, ftpCb)
                 }
@@ -1069,7 +1036,7 @@ class MainActivity : Activity() {
 
     private fun tr(s: String): String = try { Native.tr(s) } catch (_: Throwable) { s }
 
-    private fun pushSettings() = Native.setSettings(
+    private fun pushSettings() = ui.setSettings(
         dark, showHidden, useTrash, xapkDir, myName, instShizuku, autoUpdate, lang, sysLang())
 
     private fun setPref(key: String, v: Boolean) {
@@ -1086,10 +1053,8 @@ class MainActivity : Activity() {
         if (key == "hidden") fmPublish()
     }
 
-    private fun confirm(title: String, msg: String, yes: String, onYes: () -> Unit) = runOnUiThread {
-        AlertDialog.Builder(this).setTitle(tr(title)).setMessage(tr(msg))
-            .setPositiveButton(tr(yes)) { _, _ -> onYes() }
-            .setNegativeButton(tr("Batal"), null).showGlass(dark)
+    private fun confirm(title: String, msg: String, yes: String, onYes: () -> Unit) {
+        ui.showConfirmPrompt(tr(title), tr(msg), tr(yes), yes.contains("Hapus", true) || yes.contains("Kosong", true), onYes)
     }
 
     private fun fmt(b: Long): String {
@@ -1139,7 +1104,7 @@ class MainActivity : Activity() {
         }
         val sorted = l.sortedWith(compareBy<DirEntry> { !it.isDir }.then(if (fmAsc) cmp else cmp.reversed()))
         fmView = sorted
-        Native.setFm(fmPath, fmError, fmFilter, fmSort, fmAsc,
+        ui.setFm(fmPath, fmError, fmFilter, fmSort, fmAsc,
             sorted.map { it.name }.toTypedArray(),
             sorted.map { it.size }.toLongArray(),
             BooleanArray(sorted.size) { sorted[it].isDir },
@@ -1170,8 +1135,8 @@ class MainActivity : Activity() {
                 if (sel.isEmpty()) return
                 clip = sel.map { joinPath(fmPath, it.name) }
                 clipCut = op == "CUT"
-                Native.setClip(clip.size, clipCut)
-                Native.log("Clipboard: ${clip.size} item (${if (clipCut) "potong" else "salin"})")
+                ui.setClip(clip.size, clipCut)
+                ui.log("Clipboard: ${clip.size} item (${if (clipCut) "potong" else "salin"})")
             }
             "PASTE" -> worker.execute { paste() }
             "DEL" -> deleteItems(selected(arg))
@@ -1187,9 +1152,9 @@ class MainActivity : Activity() {
                 val sel = selected(arg)
                 for (e in sel) { val p = joinPath(fmPath, e.name); if (p !in sendList) sendList.add(p) }
                 publishSendList()
-                if (paired == null) Native.log("${sel.size} item masuk daftar kirim - pairing dulu di tab Wi-Fi")
-                else Native.log("${sel.size} item masuk daftar kirim")
-                Native.selectTab(1)
+                if (paired == null) ui.log("${sel.size} item masuk daftar kirim - pairing dulu di tab Wi-Fi")
+                else ui.log("${sel.size} item masuk daftar kirim")
+                ui.selectTab(0)
             }
             "VIEW" -> selected(arg).firstOrNull()?.takeIf { !it.isDir }?.let { e ->
                 stageFiles(listOf(joinPath(fmPath, e.name))) { openFile(it[0]) }
@@ -1207,7 +1172,7 @@ class MainActivity : Activity() {
                 if (ext == "xapk" || ext == "apks" || ext == "apkm") {
                     val s = svc ?: return fmFail("Pasang $ext butuh Shizuku")
                     val p = joinPath(fmPath, e.name)
-                    Native.setFmProgress(true, 0, 0, 0.0, "Memasang ${e.name}...")
+                    ui.setFmProgress(true, 0, 0, 0.0, "Memasang ${e.name}...")
                     worker.execute {
                         try { s.installBundle(p, fmCb) } catch (t: Throwable) { fmFail("gagal memasang: ${t.message}") }
                     }
@@ -1216,7 +1181,7 @@ class MainActivity : Activity() {
             "UNZIP" -> selected(arg).firstOrNull()?.takeIf { !it.isDir }?.let { e ->
                 val s = svc ?: return fmFail("Shizuku belum siap")
                 val z = joinPath(fmPath, e.name); val dst = fmPath
-                Native.setFmProgress(true, 0, 0, 0.0, "Mengekstrak ${e.name}...")
+                ui.setFmProgress(true, 0, 0, 0.0, "Mengekstrak ${e.name}...")
                 worker.execute {
                     try { s.unzip(z, dst, fmCb) } catch (t: Throwable) { fmFail("gagal mengekstrak: ${t.message}") }
                 }
@@ -1226,7 +1191,7 @@ class MainActivity : Activity() {
                 val base = if (sel.size == 1) sel[0].name.substringBeforeLast('.', sel[0].name) else (fmPath.trimEnd('/').substringAfterLast('/').ifEmpty { "arsip" })
                 val srcs = sel.map { joinPath(fmPath, it.name) }.toTypedArray()
                 val dst = joinPath(fmPath, "$base.zip")
-                Native.setFmProgress(true, 0, 0, 0.0, "Membuat arsip $base.zip...")
+                ui.setFmProgress(true, 0, 0, 0.0, "Membuat arsip $base.zip...")
                 worker.execute {
                     try { s.zip(srcs, dst, fmCb) } catch (t: Throwable) { fmFail("gagal membuat arsip: ${t.message}") }
                 }
@@ -1247,12 +1212,12 @@ class MainActivity : Activity() {
         @Volatile var then: ((Boolean) -> Unit)? = null
         @Volatile var fail: (() -> Unit)? = null
         override fun onProgress(current: String, done: Long, total: Long, bytesPerSec: Double) {
-            Native.setFmProgress(true, done, total, bytesPerSec, current)
+            ui.setFmProgress(true, done, total, bytesPerSec, current)
         }
-        override fun onLog(msg: String) { Native.log(msg) }
+        override fun onLog(msg: String) { ui.log(msg) }
         override fun onFinish(ok: Boolean, message: String, done: Long, total: Long) {
-            Native.setFmProgress(false, done, total, 0.0, "")
-            if (!ok) Native.log("ERR    menyiapkan file: $message")
+            ui.setFmProgress(false, done, total, 0.0, "")
+            if (!ok) ui.log("ERR    menyiapkan file: $message")
             val t = then; then = null
             val f = fail; fail = null
             if (ok) t?.invoke(true) else f?.invoke()
@@ -1271,7 +1236,7 @@ class MainActivity : Activity() {
     private fun closePreviewNow() {
         pvGen.incrementAndGet()
         pvPaths = emptyList()
-        Native.closePreview()
+        ui.closePreview()
     }
 
     private fun showPreview(i: Int) {
@@ -1282,14 +1247,14 @@ class MainActivity : Activity() {
         val p = pvPaths[idx]
         val name = File(p).name
         val gen = pvGen.incrementAndGet()
-        Native.setPreview(0, 0, null, name, idx, n, "Memuat...")
-        stageFiles(listOf(p), fail = { if (gen == pvGen.get()) Native.setPreview(0, 0, null, name, idx, n, "Gagal memuat gambar") }) { fs ->
+        ui.setPreview(0, 0, null, name, idx, n, "Memuat...")
+        stageFiles(listOf(p), fail = { if (gen == pvGen.get()) ui.setPreview(0, 0, null, name, idx, n, "Gagal memuat gambar") }) { fs ->
             worker.execute {
                 if (gen != pvGen.get()) return@execute
                 val r = try { decodeForPreview(fs[0]) } catch (t: Throwable) { null }
                 if (gen != pvGen.get()) return@execute
-                if (r == null) Native.setPreview(0, 0, null, name, idx, n, "Gagal memuat gambar")
-                else Native.setPreview(r.first.first, r.first.second, r.second, name, idx, n, "")
+                if (r == null) ui.setPreview(0, 0, null, name, idx, n, "Gagal memuat gambar")
+                else ui.setPreview(r.first.first, r.first.second, r.second, name, idx, n, "")
             }
         }
     }
@@ -1326,7 +1291,10 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (pvPaths.isNotEmpty()) { closePreviewNow(); return }
-        if (Native.back()) return
+        val curState = ui.state.value
+        if (curState.preview.open) { closePreviewNow(); return }
+        if (curState.browser.open) { closeBrowser(); return }
+        if (curState.selectedTab != 0) { ui.selectTab(0); return }
 
         val parent = File(fmPath).parent
         if (fmPath.trimEnd('/') !in setOf("/sdcard", "/storage/emulated/0") && parent != null && parent != "/") {
@@ -1356,7 +1324,7 @@ class MainActivity : Activity() {
                 } catch (t: Throwable) { fmFail("Shizuku belum siap dan file tidak terbaca langsung: ${t.message}"); fail?.invoke() }
                 return@execute
             }
-            Native.setFmProgress(true, 0, 0, 0.0, "Menyiapkan file...")
+            ui.setFmProgress(true, 0, 0, 0.0, "Menyiapkan file...")
             stageCb.then = { runOnUiThread { then(dsts) } }
             stageCb.fail = fail
             try { s.start(paths.toTypedArray(), dsts.map { it.path }.toTypedArray(), false, stageCb) }
@@ -1370,7 +1338,7 @@ class MainActivity : Activity() {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         i.clipData = ClipData.newRawUri(f.name, uri)
         try { startActivity(i) }
-        catch (_: ActivityNotFoundException) { Native.log("ERR    tidak ada aplikasi untuk membuka ${f.name}") }
+        catch (_: ActivityNotFoundException) { ui.log("ERR    tidak ada aplikasi untuk membuka ${f.name}") }
     }
 
     private fun shareFiles(fs: List<File>) {
@@ -1381,14 +1349,14 @@ class MainActivity : Activity() {
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         i.clipData = ClipData.newRawUri(fs[0].name, uris[0]).also { cd -> for (u in uris.drop(1)) cd.addItem(ClipData.Item(u)) }
         try { startActivity(Intent.createChooser(i, tr("Bagikan lewat")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        catch (_: ActivityNotFoundException) { Native.log("ERR    tidak ada aplikasi untuk berbagi") }
+        catch (_: ActivityNotFoundException) { ui.log("ERR    tidak ada aplikasi untuk berbagi") }
     }
 
     private val installCb = object : IProgressCallback.Stub() {
         override fun onProgress(current: String, done: Long, total: Long, bytesPerSec: Double) {}
-        override fun onLog(msg: String) { Native.log(msg) }
+        override fun onLog(msg: String) { ui.log(msg) }
         override fun onFinish(ok: Boolean, message: String, done: Long, total: Long) {
-            Native.log((if (ok) "OK     " else "ERR    ") + message)
+            ui.log((if (ok) "OK     " else "ERR    ") + message)
             runOnUiThread { Toast.makeText(this@MainActivity, tr(message), Toast.LENGTH_LONG).show() }
         }
     }
@@ -1396,20 +1364,20 @@ class MainActivity : Activity() {
     private fun installApkPath(path: String, forceShizuku: Boolean = false) {
         val s = svc
         if ((instShizuku || forceShizuku) && s != null) {
-            Native.log("Memasang ${File(path).name} lewat Shizuku...")
+            ui.log("Memasang ${File(path).name} lewat Shizuku...")
             worker.execute {
-                try { s.installApk(arrayOf(path), installCb) } catch (t: Throwable) { Native.log("ERR    pasang: ${t.message}") }
+                try { s.installApk(arrayOf(path), installCb) } catch (t: Throwable) { ui.log("ERR    pasang: ${t.message}") }
             }
             return
         }
-        if ((instShizuku || forceShizuku) && s == null) Native.log("Shizuku belum siap - memakai installer sistem")
+        if ((instShizuku || forceShizuku) && s == null) ui.log("Shizuku belum siap - memakai installer sistem")
         val inShare = File(path).canonicalPath.startsWith(ShareProvider.root(this).canonicalPath + "/")
         if (inShare) systemInstall(File(path)) else stageFiles(listOf(path)) { systemInstall(it[0]) }
     }
 
     private fun systemInstall(f: File) {
         if (!packageManager.canRequestPackageInstalls()) {
-            Native.log("Izinkan 'pasang aplikasi tak dikenal' untuk AirFTP, lalu pasang lagi")
+            ui.log("Izinkan 'pasang aplikasi tak dikenal' untuk AirFTP, lalu pasang lagi")
             try { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) } catch (_: Throwable) {}
             return
         }
@@ -1417,30 +1385,30 @@ class MainActivity : Activity() {
         val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         i.clipData = ClipData.newRawUri(f.name, uri)
-        try { startActivity(i) } catch (_: ActivityNotFoundException) { Native.log("ERR    installer sistem tidak ditemukan") }
+        try { startActivity(i) } catch (_: ActivityNotFoundException) { ui.log("ERR    installer sistem tidak ditemukan") }
     }
 
     private val updating = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private fun checkUpdate(manual: Boolean) {
         if (!updating.compareAndSet(false, true)) return
-        if (manual) Native.setUpdateMsg("Memeriksa pembaruan...")
+        if (manual) ui.setUpdateMsg("Memeriksa pembaruan...")
         Thread {
             try {
                 val r = Updater.latest()
                 when {
-                    r == null -> if (manual) Native.setUpdateMsg("Belum ada rilis di GitHub.")
+                    r == null -> if (manual) ui.setUpdateMsg("Belum ada rilis di GitHub.")
                     !Updater.isNewer(r.tag, BuildConfig.VERSION_NAME) -> {
-                        Native.setUpdateMsg("Sudah versi terbaru (${BuildConfig.VERSION_NAME}); rilis terakhir ${r.tag}.")
+                        ui.setUpdateMsg("Sudah versi terbaru (${BuildConfig.VERSION_NAME}); rilis terakhir ${r.tag}.")
                     }
                     else -> {
-                        Native.setUpdateMsg("Pembaruan ${r.tag} tersedia.")
+                        ui.setUpdateMsg("Pembaruan ${r.tag} tersedia.")
                         runOnUiThread { showUpdateDialog(r) }
                     }
                 }
             } catch (t: Throwable) {
-                if (manual) Native.setUpdateMsg("Gagal memeriksa pembaruan: ${t.message}")
-                Native.log("ERR    cek pembaruan: ${t.message}")
+                if (manual) ui.setUpdateMsg("Gagal memeriksa pembaruan: ${t.message}")
+                ui.log("ERR    cek pembaruan: ${t.message}")
             } finally { updating.set(false) }
         }.start()
     }
@@ -1483,18 +1451,18 @@ class MainActivity : Activity() {
                         }
                     }
                 }, { stop.get() })
-                runOnUiThread { dlg.dismiss(); Native.log("OK     unduhan selesai: ${r.apkName}"); installApkPath(dest.path, forceShizuku = true) }
+                runOnUiThread { dlg.dismiss(); ui.log("OK     unduhan selesai: ${r.apkName}"); installApkPath(dest.path, forceShizuku = true) }
             } catch (t: Throwable) {
                 runOnUiThread { dlg.dismiss() }
-                Native.setUpdateMsg("Pembaruan gagal: ${t.message}")
-                Native.log("ERR    pembaruan: ${t.message}")
+                ui.setUpdateMsg("Pembaruan gagal: ${t.message}")
+                ui.log("ERR    pembaruan: ${t.message}")
             }
         }.start()
     }
 
     private fun fmFail(msg: String) {
-        Native.log("ERR    $msg")
-        Native.setFmProgress(false, 0, 0, 0.0, "")
+        ui.log("ERR    $msg")
+        ui.setFmProgress(false, 0, 0, 0.0, "")
     }
 
     private fun paste() {
@@ -1507,17 +1475,17 @@ class MainActivity : Activity() {
         for (src in clip) {
             val name = File(src).name
             if (dstDir == src || dstDir.startsWith("$src/")) return fmFail("Tidak bisa menempel folder ke dalam dirinya sendiri: $name")
-            if (clipCut && File(src).parent == dstDir) { Native.log("Lewati $name: sudah di folder ini"); continue }
+            if (clipCut && File(src).parent == dstDir) { ui.log("Lewati $name: sudah di folder ini"); continue }
             srcs += src
             dsts += joinPath(dstDir, uniqueName(name, used))
         }
         if (srcs.isEmpty()) return
         val cut = clipCut
-        Native.setFmProgress(true, 0, 0, 0.0, "Menyiapkan...")
-        Native.log("${if (cut) "Pindah" else "Salin"} ${srcs.size} item ke $dstDir")
+        ui.setFmProgress(true, 0, 0, 0.0, "Menyiapkan...")
+        ui.log("${if (cut) "Pindah" else "Salin"} ${srcs.size} item ke $dstDir")
         try {
             s.start(srcs.toTypedArray(), dsts.toTypedArray(), cut, fmCb)
-            if (cut) { clip = emptyList(); Native.setClip(0, false) }
+            if (cut) { clip = emptyList(); ui.setClip(0, false) }
         } catch (t: Throwable) { fmFail("gagal memulai: ${t.message}") }
     }
 
@@ -1533,7 +1501,7 @@ class MainActivity : Activity() {
             else "Dipindahkan ke tempat sampah ($trashDir).", "Hapus") {
             worker.execute {
                 val s = svc ?: return@execute fmFail("Shizuku belum siap")
-                Native.setFmProgress(true, 0, paths.size.toLong(), 0.0, "Menghapus...")
+                ui.setFmProgress(true, 0, paths.size.toLong(), 0.0, "Menghapus...")
                 try { s.deletePaths(paths.toTypedArray(), if (useTrash) trashDir else "", fmCb) }
                 catch (t: Throwable) { fmFail("gagal menghapus: ${t.message}") }
             }
@@ -1546,7 +1514,7 @@ class MainActivity : Activity() {
             if (v.isEmpty() || v.contains('/') || v == e.name) return@askText
             worker.execute {
                 val ok = try { svc?.rename(joinPath(fmPath, e.name), joinPath(fmPath, v)) ?: false } catch (_: Throwable) { false }
-                Native.log(if (ok) "OK     ${e.name} -> $v" else "ERR    gagal mengubah nama (nama sudah ada?)")
+                ui.log(if (ok) "OK     ${e.name} -> $v" else "ERR    gagal mengubah nama (nama sudah ada?)")
                 fmLoad()
             }
         }
@@ -1595,7 +1563,7 @@ class MainActivity : Activity() {
         val v = allApps.filter { (apkSystem || !it.system) &&
                 (f.isEmpty() || it.label.contains(f, true) || it.pkg.contains(f, true)) }
         apkView = v
-        Native.setApps(f, v.map { it.label }.toTypedArray(),
+        ui.setApps(f, v.map { it.label }.toTypedArray(),
             v.map { "${it.pkg}  v${it.ver}  ${fmt(it.size)}" }.toTypedArray(),
             v.map { it.size }.toLongArray())
     }
@@ -1604,14 +1572,14 @@ class MainActivity : Activity() {
         when (op) {
             "FIND" -> askText("Cari aplikasi", "nama atau paket", false, apkFilter) { v -> apkFilter = v; worker.execute { applyApps() } }
             "FINDX" -> { apkFilter = ""; worker.execute { applyApps() } }
-            "SYS" -> { apkSystem = arg == "1"; worker.execute { applyApps() } }
+            "SYS" -> { apkSystem = arg == "1"; ui.setApkSystem(apkSystem); worker.execute { applyApps() } }
             "REF", "OPEN" -> worker.execute { loadApps() }
         }
     }
 
     private fun apkFail(msg: String) {
-        Native.log("ERR    $msg")
-        Native.setApkProgress(false, 0, 0, 0.0, "")
+        ui.log("ERR    $msg")
+        ui.setApkProgress(false, 0, 0, 0.0, "")
     }
 
     private fun apkBackup(xapk: Boolean, withObb: Boolean, withData: Boolean, idx: List<Int>) {
@@ -1625,10 +1593,10 @@ class MainActivity : Activity() {
                     srcs += path
                     dsts += "$xapkDir/${e.pkg}_${safeName(e.ver)}/${File(path).name}"
                 }
-                Native.log("Backup APK: ${sel.size} aplikasi (${srcs.size} file) ke $xapkDir")
+                ui.log("Backup APK: ${sel.size} aplikasi (${srcs.size} file) ke $xapkDir")
                 s.start(srcs.toTypedArray(), dsts.toTypedArray(), false, apkCb)
             } else {
-                Native.log("Backup XAPK: ${sel.size} aplikasi${if (withObb) " (+OBB)" else ""}${if (withData) " (+DATA)" else ""} ke $xapkDir")
+                ui.log("Backup XAPK: ${sel.size} aplikasi${if (withObb) " (+OBB)" else ""}${if (withData) " (+DATA)" else ""} ke $xapkDir")
                 val jobs = sel.map { buildXapkJob(it, withObb, withData) }
                 synchronized(apkQueue) { apkQueue.clear(); apkQueue.addAll(jobs) }
                 sendNextApkChunk()
@@ -1644,7 +1612,7 @@ class MainActivity : Activity() {
             l
         }
         if (chunk.isEmpty()) return
-        Native.setApkProgress(true, 0, 0, 0.0, "Menyiapkan...")
+        ui.setApkProgress(true, 0, 0, 0.0, "Menyiapkan...")
         try { s.backupXapk(chunk.toTypedArray(), apkCb) } catch (t: Throwable) { apkFail("gagal memulai: ${t.message}") }
     }
 
