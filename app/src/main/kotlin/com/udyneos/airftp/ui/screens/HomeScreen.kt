@@ -104,6 +104,13 @@ fun HomeScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     IconChipButton(
+                        icon = if (state.dark) AppIcons.Sun else AppIcons.Moon,
+                        contentDescription = if (state.dark) "Mode Terang" else "Mode Gelap",
+                        onClick = { actions.dispatch("SET|theme|${if (state.dark) 0 else 1}") },
+                        tint = if (state.dark) colors.warning else colors.textPrimary,
+                        containerColor = if (state.dark) colors.warningSoft else colors.surfaceSubtle
+                    )
+                    IconChipButton(
                         icon = AppIcons.Scan,
                         contentDescription = "Pindai QR",
                         onClick = { actions.dispatch("SCAN_QR") },

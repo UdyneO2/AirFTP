@@ -21,6 +21,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,6 +37,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.udyneos.airftp.ui.AirFtpActions
 import com.udyneos.airftp.ui.AirFtpUiState
+import androidx.compose.animation.AnimatedVisibility
+import com.udyneos.airftp.ui.components.AirCard
 import com.udyneos.airftp.ui.components.EmptyStateView
 import com.udyneos.airftp.ui.components.FormatUtils
 import com.udyneos.airftp.ui.components.IconChipButton
@@ -56,6 +59,7 @@ fun AppsScreen(
     var asXapk by remember { mutableStateOf(false) }
     var withObb by remember { mutableStateOf(false) }
     var withData by remember { mutableStateOf(false) }
+    var searchOpen by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -84,15 +88,86 @@ fun AppsScreen(
                 IconChipButton(
                     icon = AppIcons.Search,
                     contentDescription = "Cari aplikasi",
-                    onClick = { actions.dispatch("APK|FIND") },
-                    tint = if (state.apkFilter.isNotEmpty()) colors.primary else colors.textPrimary,
-                    containerColor = if (state.apkFilter.isNotEmpty()) colors.primarySoft else colors.surfaceSubtle
+                    onClick = { searchOpen = !searchOpen; if (!searchOpen && state.apkFilter.isNotEmpty()) actions.onSetApkFilter("") },
+                    tint = if (searchOpen || state.apkFilter.isNotEmpty()) colors.primary else colors.textPrimary,
+                    containerColor = if (searchOpen || state.apkFilter.isNotEmpty()) colors.primarySoft else colors.surfaceSubtle
                 )
                 IconChipButton(
                     icon = AppIcons.Refresh,
                     contentDescription = "Muat ulang",
                     onClick = { actions.dispatch("APK|REF") }
                 )
+            }
+        }
+
+        AnimatedVisibility(visible = searchOpen || state.apkFilter.isNotEmpty()) {
+            Column {
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = state.apkFilter,
+                    onValueChange = { actions.onSetApkFilter(it) },
+                    placeholder = { Text("Cari nama aplikasi atau paket...") },
+                    singleLine = true,
+                    leadingIcon = {
+                        Icon(AppIcons.Search, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(18.dp))
+                    },
+                    trailingIcon = {
+                        if (state.apkFilter.isNotEmpty()) {
+                            Icon(
+                                AppIcons.Close,
+                                contentDescription = "Hapus pencarian",
+                                tint = colors.textSecondary,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clickable { actions.onSetApkFilter("") }
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(MotionTokens.CompactRadius),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        AnimatedVisibility(visible = !state.shizukuOk) {
+            Column {
+                Spacer(modifier = Modifier.height(8.dp))
+                AirCard(
+                    backgroundColor = if (state.shizukuFailed) colors.dangerSoft else colors.warningSoft,
+                    borderColor = (if (state.shizukuFailed) colors.danger else colors.warning).copy(alpha = 0.35f),
+                    radius = MotionTokens.InnerRadius,
+                    elevation = 0.dp
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Warning,
+                            contentDescription = null,
+                            tint = if (state.shizukuFailed) colors.danger else colors.warning,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = state.shizukuMsg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        PressableCardButton(
+                            onClick = { actions.dispatch("CONNECT") },
+                            containerColor = colors.surface,
+                            contentColor = colors.textPrimary,
+                            borderColor = colors.border,
+                            radius = MotionTokens.CompactRadius
+                        ) {
+                            Text("Sambung", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
             }
         }
 

@@ -71,7 +71,7 @@ fun SettingsScreen(
                         title = "Mode Gelap",
                         subtitle = "Gunakan tema gelap Clean Slate",
                         checked = state.dark,
-                        onCheckedChange = { actions.dispatch("SET|dark|${if (it) 1 else 0}") }
+                        onCheckedChange = { actions.dispatch("SET|theme|${if (it) 1 else 0}") }
                     )
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = colors.border)
                     SettingsActionRow(
@@ -120,7 +120,7 @@ fun SettingsScreen(
                         title = "Pasang APK lewat Shizuku",
                         subtitle = "Instal otomatis tanpa dialog konfirmasi sistem",
                         checked = state.instShizuku,
-                        onCheckedChange = { actions.dispatch("SET|instShizuku|${if (it) 1 else 0}") }
+                        onCheckedChange = { actions.dispatch("SET|inst|${if (it) 1 else 0}") }
                     )
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = colors.border)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -218,7 +218,7 @@ fun SettingsScreen(
                         title = "Cek Pembaruan Otomatis",
                         subtitle = "Periksa versi baru saat aplikasi dibuka",
                         checked = state.autoUpdate,
-                        onCheckedChange = { actions.dispatch("SET|autoUpdate|${if (it) 1 else 0}") }
+                        onCheckedChange = { actions.dispatch("SET|autoupd|${if (it) 1 else 0}") }
                     )
                     if (state.updateMsg.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(6.dp))

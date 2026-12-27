@@ -171,6 +171,7 @@ class MainActivity : ComponentActivity() {
             bindingSince = 0L; bindFailed = false
             ui.setShizukuFailed(false)
             ui.setShizuku(true, "Shizuku terhubung")
+            try { svc?.setAllowBrowse(allowBrowse) } catch (_: Throwable) {}
             ui.log("OK     service Shizuku aktif")
             try { svc?.setAllowBrowse(allowBrowse) } catch (_: Throwable) {}
             fmLoad()
@@ -293,6 +294,18 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val state by ui.state.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(state.dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (state.dark)
+                        androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    else
+                        androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+                    navigationBarStyle = if (state.dark)
+                        androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    else
+                        androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                )
+            }
             AirFtpApp(state = state, actions = actions)
         }
         worker.execute { fmLoad(); paneLoad(0); paneLoad(1) }
@@ -546,7 +559,7 @@ class MainActivity : ComponentActivity() {
             "RX_ON" -> worker.execute { listenNow() }
             "RX_OFF" -> worker.execute { stopListenNow() }
             "RX_BROWSE" -> {
-                allowBrowse = p[1] == "1"; ui.setAllowBrowse(allowBrowse)
+                allowBrowse = p[1] == "1"; prefs.edit().putBoolean("allowBrowse", allowBrowse).apply(); ui.setAllowBrowse(allowBrowse)
                 try { svc?.setAllowBrowse(allowBrowse) } catch (_: Throwable) {}
             }
 
@@ -627,6 +640,7 @@ class MainActivity : ComponentActivity() {
         when (bPurpose) {
             2 -> {
                 recvDir = bPath
+                prefs.edit().putString("recvDir", recvDir).apply()
                 pushNetInfo()
                 ui.log("Folder penerimaan: $recvDir")
             }
@@ -1014,6 +1028,9 @@ class MainActivity : ComponentActivity() {
         autoUpdate = prefs.getBoolean("autoupd", true)
         xapkDir = prefs.getString("xapkDir", xapkDir) ?: xapkDir
         myName = prefs.getString("devName", myName) ?: myName
+        recvDir = prefs.getString("recvDir", recvDir) ?: recvDir
+        allowBrowse = prefs.getBoolean("allowBrowse", false)
+        ui.setAllowBrowse(allowBrowse)
         pushSettings()
         fmPublish()
     }

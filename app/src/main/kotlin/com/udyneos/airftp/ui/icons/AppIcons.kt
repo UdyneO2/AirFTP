@@ -549,4 +549,39 @@ object AppIcons {
             lineTo(12.2f, 16.8f)
         }
     }
+
+    val Sun: ImageVector by lazy {
+        multiStrokeIcon("Sun") {
+            sPath {
+                moveTo(12f, 8.2f)
+                curveTo(14.1f, 8.2f, 15.8f, 9.9f, 15.8f, 12f)
+                curveTo(15.8f, 14.1f, 14.1f, 15.8f, 12f, 15.8f)
+                curveTo(9.9f, 15.8f, 8.2f, 14.1f, 8.2f, 12f)
+                curveTo(8.2f, 9.9f, 9.9f, 8.2f, 12f, 8.2f); close()
+            }
+            sPath {
+                moveTo(12f, 3f); lineTo(12f, 5.2f)
+                moveTo(12f, 18.8f); lineTo(12f, 21f)
+                moveTo(3f, 12f); lineTo(5.2f, 12f)
+                moveTo(18.8f, 12f); lineTo(21f, 12f)
+                moveTo(5.6f, 5.6f); lineTo(7.2f, 7.2f)
+                moveTo(16.8f, 16.8f); lineTo(18.4f, 18.4f)
+                moveTo(18.4f, 5.6f); lineTo(16.8f, 7.2f)
+                moveTo(7.2f, 16.8f); lineTo(5.6f, 18.4f)
+            }
+        }
+    }
+
+    val Moon: ImageVector by lazy {
+        strokeIcon("Moon") {
+            moveTo(19.6f, 14.8f)
+            curveTo(18.5f, 15.3f, 17.3f, 15.6f, 16f, 15.6f)
+            curveTo(11.8f, 15.6f, 8.4f, 12.2f, 8.4f, 8f)
+            curveTo(8.4f, 6.7f, 8.7f, 5.5f, 9.2f, 4.4f)
+            curveTo(6.1f, 5.6f, 4f, 8.7f, 4f, 12.3f)
+            curveTo(4f, 16.9f, 7.7f, 20.6f, 12.3f, 20.6f)
+            curveTo(15.9f, 20.6f, 18.9f, 18.2f, 19.6f, 14.8f)
+            close()
+        }
+    }
 }
