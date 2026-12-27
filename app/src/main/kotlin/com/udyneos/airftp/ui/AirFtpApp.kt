@@ -229,7 +229,7 @@ fun AirFtpApp(
                     }
 
                     // Floating transfer pill when background transfer runs
-                    AnimatedVisibility(
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = activeList.isNotEmpty(),
                         enter = slideInVertically { it } + fadeIn(),
                         exit = slideOutVertically { it } + fadeOut(),

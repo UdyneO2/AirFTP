@@ -1,9 +1,9 @@
 package com.udyneos.airftp.ui.theme
 
 import android.content.Context
-import android.graphics.Typeface
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -15,8 +15,12 @@ import androidx.compose.ui.unit.sp
  */
 fun createAirFtpFontFamily(context: Context): FontFamily {
     return try {
-        val regular = Typeface.createFromAsset(context.assets, "fonts/SourceSans3-Regular.ttf")
-        FontFamily(regular)
+        FontFamily(
+            Font("fonts/SourceSans3-Regular.ttf", context.assets, weight = FontWeight.Normal),
+            Font("fonts/SourceSans3-Semibold.ttf", context.assets, weight = FontWeight.Medium),
+            Font("fonts/SourceSans3-Semibold.ttf", context.assets, weight = FontWeight.SemiBold),
+            Font("fonts/SourceSans3-Semibold.ttf", context.assets, weight = FontWeight.Bold)
+        )
     } catch (_: Throwable) {
         FontFamily.SansSerif
     }

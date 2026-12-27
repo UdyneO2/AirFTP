@@ -22,8 +22,6 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.net.NetworkCapabilities
-import android.opengl.GLES30
-import android.opengl.GLSurfaceView
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Build
@@ -32,10 +30,8 @@ import android.os.IBinder
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.InputType
-import android.view.MotionEvent
 import android.view.ViewGroup
 import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.EditText
 import android.widget.ProgressBar
@@ -57,8 +53,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import javax.microedition.khronos.egl.EGLConfig
-import javax.microedition.khronos.opengles.GL10
 
 class MainActivity : ComponentActivity() {
     private val ui = ComposeUiBridge()
@@ -114,7 +108,6 @@ class MainActivity : ComponentActivity() {
     @Volatile private var apkFilter = ""
     @Volatile private var apkSystem = false
     private val apkQueue = ArrayDeque<String>()
-    @Volatile private var rootView: FrameLayout? = null
 
     private val peers = ArrayList<Peer>()
     @Volatile private var paired: Peer? = null
@@ -142,8 +135,6 @@ class MainActivity : ComponentActivity() {
     @Volatile private var bPath = "/sdcard"
     @Volatile private var bEntries: List<DirEntry> = emptyList()
 
-    private var surfW = 1
-    private var surfH = 1
 
     private val nsdh by lazy {
         NsdHelper(this, { n, h, p -> onPeerFound(n, h, p, n) }, { onPeerLost(it) }, { ui.log(it) })
@@ -377,13 +368,13 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onResume() {
-        super.onResume(); Unit; checkNetPerm()
+        super.onResume(); checkNetPerm()
         probeJob = probeExec.scheduleWithFixedDelay({ probePeers() }, 5, 5, TimeUnit.SECONDS)
     }
     override fun onPause() {
         probeJob?.cancel(false); probeJob = null
         nsdh.stopDiscovery()
-        Unit; super.onPause()
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -399,7 +390,7 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == reqNearby) checkNetPerm()
     }
