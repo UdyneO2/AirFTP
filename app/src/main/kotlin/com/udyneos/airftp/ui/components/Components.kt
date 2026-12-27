@@ -64,7 +64,7 @@ fun AirCard(
     radius: Dp = MotionTokens.OuterRadius,
     backgroundColor: Color = AirFtpTheme.colors.surface,
     borderColor: Color = AirFtpTheme.colors.border,
-    elevation: Dp = 1.dp,
+    elevation: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
@@ -369,7 +369,7 @@ fun QrCodeImage(
             )
         } else {
             Text(
-                text = "QR gagal dibuat",
+                text = "QR gagal",
                 style = MaterialTheme.typography.bodySmall,
                 color = AirFtpTheme.colors.textSecondary
             )

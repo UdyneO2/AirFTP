@@ -69,7 +69,7 @@ fun SettingsScreen(
                     SettingsToggleRow(
                         icon = AppIcons.Eye,
                         title = "Mode Gelap",
-                        subtitle = "Gunakan tema gelap Clean Slate",
+                        subtitle = "Tema gelap",
                         checked = state.dark,
                         onCheckedChange = { actions.dispatch("SET|theme|${if (it) 1 else 0}") }
                     )
@@ -110,7 +110,7 @@ fun SettingsScreen(
                     SettingsToggleRow(
                         icon = AppIcons.Shield,
                         title = "Izinkan Jelajah Remote",
-                        subtitle = "Buka akses folder saat perangkat terhubung",
+                        subtitle = "Akses folder dari perangkat lain",
                         checked = state.allowBrowse,
                         onCheckedChange = { actions.dispatch("RX_BROWSE|${if (it) 1 else 0}") }
                     )
@@ -118,7 +118,7 @@ fun SettingsScreen(
                     SettingsToggleRow(
                         icon = AppIcons.FileApk,
                         title = "Pasang APK lewat Shizuku",
-                        subtitle = "Instal otomatis tanpa dialog konfirmasi sistem",
+                        subtitle = "Pasang tanpa dialog sistem",
                         checked = state.instShizuku,
                         onCheckedChange = { actions.dispatch("SET|inst|${if (it) 1 else 0}") }
                     )
@@ -155,16 +155,16 @@ fun SettingsScreen(
                 AirCard {
                     SettingsToggleRow(
                         icon = AppIcons.Eye,
-                        title = "Tampilkan File Tersembunyi",
-                        subtitle = "Tampilkan file dan folder berawalan titik",
+                        title = "File Tersembunyi",
+                        subtitle = "Tampilkan nama berawalan titik",
                         checked = state.showHidden,
                         onCheckedChange = { actions.dispatch("SET|hidden|${if (it) 1 else 0}") }
                     )
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = colors.border)
                     SettingsToggleRow(
                         icon = AppIcons.Trash,
-                        title = "Gunakan Tempat Sampah",
-                        subtitle = "Pindahkan file yang dihapus ke .Sampah",
+                        title = "Tempat Sampah",
+                        subtitle = "Simpan item terhapus ke .Sampah",
                         checked = state.useTrash,
                         onCheckedChange = { actions.dispatch("SET|trash|${if (it) 1 else 0}") }
                     )
@@ -216,7 +216,7 @@ fun SettingsScreen(
                     SettingsToggleRow(
                         icon = AppIcons.Refresh,
                         title = "Cek Pembaruan Otomatis",
-                        subtitle = "Periksa versi baru saat aplikasi dibuka",
+                        subtitle = "Cek saat aplikasi dibuka",
                         checked = state.autoUpdate,
                         onCheckedChange = { actions.dispatch("SET|autoupd|${if (it) 1 else 0}") }
                     )

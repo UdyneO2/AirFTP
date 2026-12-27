@@ -231,8 +231,8 @@ fun AppsScreen(
         if (state.apps.isEmpty()) {
             EmptyStateView(
                 icon = AppIcons.FileApk,
-                title = "Belum ada aplikasi dimuat",
-                subtitle = "Tekan muat ulang atau ubah filter pencarian."
+                title = "Daftar kosong",
+                subtitle = "Muat ulang atau ubah kata kunci."
             )
         } else {
             LazyColumn(

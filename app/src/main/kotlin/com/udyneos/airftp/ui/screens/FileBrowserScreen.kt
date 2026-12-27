@@ -397,7 +397,7 @@ private fun LocalFileManagerView(
             EmptyStateView(
                 icon = AppIcons.Folder,
                 title = "Folder kosong",
-                subtitle = if (state.fmFilter.isNotEmpty()) "Tidak ada item cocok dengan filter." else "Belum ada file di lokasi ini."
+                subtitle = if (state.fmFilter.isNotEmpty()) "Filter tidak cocok." else "Belum ada isi."
             )
         } else {
             LazyColumn(

@@ -222,7 +222,7 @@ fun HomeScreen(
                                 color = colors.textPrimary
                             )
                             Text(
-                                text = if (state.listening) "Siap menerima file" else "Mode siaga",
+                                text = if (state.listening) "Siap menerima" else "Nonaktif",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textSecondary
                             )
@@ -261,7 +261,7 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (state.listening && state.listenPin.isNotEmpty()) "PIN ${state.listenPin}" else "Tekan Mulai untuk membuat alamat & PIN",
+                                text = if (state.listening && state.listenPin.isNotEmpty()) "PIN ${state.listenPin}" else "Mulai untuk tampilkan alamat dan PIN",
                                 style = MaterialTheme.typography.bodySmall.monoTabular(),
                                 color = colors.textSecondary
                             )
@@ -324,7 +324,7 @@ fun HomeScreen(
                             fontWeight = FontWeight.Medium
                         )
                         Text(
-                            text = "Perangkat terhubung bisa buka folder Dual-Pane",
+                            text = "Akses folder lewat Dual-Pane",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary
                         )
@@ -626,8 +626,8 @@ fun HomeScreen(
                 AirCard(elevation = 0.dp) {
                     EmptyStateView(
                         icon = AppIcons.Devices,
-                        title = "Belum ada perangkat ditemukan",
-                        subtitle = "Pastikan perangkat berada di Wi-Fi yang sama, lalu tekan Pindai atau masukkan IP manual."
+                        title = "Belum ada perangkat",
+                        subtitle = "Sambung ke Wi-Fi yang sama, lalu pindai atau isi IP manual."
                     )
                 }
             }

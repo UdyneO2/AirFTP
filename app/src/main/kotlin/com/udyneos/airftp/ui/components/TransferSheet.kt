@@ -94,8 +94,8 @@ fun TransferSheet(
             if (active.isEmpty()) {
                 EmptyStateView(
                     icon = AppIcons.TransferQueue,
-                    title = "Tidak ada transfer aktif",
-                    subtitle = "Proses kirim, terima, salin, atau backup akan muncul di sini."
+                    title = "Belum ada transfer",
+                    subtitle = "Kirim, terima, salin, dan backup tampil di sini."
                 )
             } else {
                 active.forEach { item ->
