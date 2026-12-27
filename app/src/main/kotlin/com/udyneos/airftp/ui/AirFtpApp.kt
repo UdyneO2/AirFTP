@@ -82,7 +82,7 @@ fun AirFtpApp(
     state: AirFtpUiState,
     actions: AirFtpActions
 ) {
-    AirFtpTheme(darkTheme = state.dark) {
+    AirFtpTheme(darkTheme = state.dark, themeStyle = state.themeStyle, compactLayout = state.compactLayout, blurEnabled = state.blurEnabled) {
         val colors = AirFtpTheme.colors
         val config = LocalConfiguration.current
         val useRail = config.screenWidthDp >= 600

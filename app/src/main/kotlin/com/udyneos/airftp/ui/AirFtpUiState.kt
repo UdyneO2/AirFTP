@@ -103,6 +103,9 @@ data class AirFtpUiState(
 
     // Settings
     val dark: Boolean = false,
+    val blurEnabled: Boolean = true,
+    val themeStyle: String = "modern",
+    val compactLayout: Boolean = false,
     val showHidden: Boolean = false,
     val useTrash: Boolean = true,
     val instShizuku: Boolean = false,

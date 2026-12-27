@@ -1,5 +1,6 @@
 package com.udyneos.airftp.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
@@ -69,3 +70,56 @@ val DarkAirFtpColors = AirFtpColors(
     textSecondary = Color(0xFF94A3B8),
     textTertiary = Color(0xFF64748B)
 )
+
+fun buildLiquidGlassColors(dark: Boolean, blurEnabled: Boolean): AirFtpColors {
+    val alpha = if (blurEnabled) {
+        if (dark) 0.72f else 0.78f
+    } else 1f
+    val subtleAlpha = if (blurEnabled) {
+        if (dark) 0.56f else 0.65f
+    } else 1f
+
+    return if (dark) {
+        DarkAirFtpColors.copy(
+            primary = Color(0xFF60A5FA),
+            primarySoft = Color(0x3360A5FA),
+            onPrimary = Color(0xFF07111F),
+            background = Color(0xFF070B14),
+            surface = Color(0xFF121A2A).copy(alpha = alpha),
+            surfaceElevated = Color(0xFF1B273D).copy(alpha = alpha),
+            surfaceSubtle = Color(0xFF0E1524).copy(alpha = subtleAlpha),
+            border = Color(0x30FFFFFF),
+            borderStrong = Color(0x4DFFFFFF)
+        )
+    } else {
+        LightAirFtpColors.copy(
+            primary = Color(0xFF0284C7),
+            primarySoft = Color(0x1F0284C7),
+            onPrimary = Color(0xFFFFFFFF),
+            background = Color(0xFFEAF2F9),
+            surface = Color(0xFFFFFFFF).copy(alpha = alpha),
+            surfaceElevated = Color(0xFFFFFFFF).copy(alpha = (alpha + 0.1f).coerceAtMost(1f)),
+            surfaceSubtle = Color(0xFFF1F7FC).copy(alpha = subtleAlpha),
+            border = Color(0xB3FFFFFF),
+            borderStrong = Color(0xFFCBD5E1)
+        )
+    }
+}
+
+fun fromMaterialScheme(scheme: ColorScheme, dark: Boolean): AirFtpColors {
+    val base = if (dark) DarkAirFtpColors else LightAirFtpColors
+    return base.copy(
+        primary = scheme.primary,
+        primarySoft = scheme.primaryContainer,
+        onPrimary = scheme.onPrimary,
+        background = scheme.background,
+        surface = scheme.surfaceContainerLow,
+        surfaceElevated = scheme.surfaceContainer,
+        surfaceSubtle = scheme.surfaceContainerHigh,
+        border = scheme.outlineVariant,
+        borderStrong = scheme.outline,
+        textPrimary = scheme.onSurface,
+        textSecondary = scheme.onSurfaceVariant,
+        textTertiary = scheme.onSurfaceVariant.copy(alpha = 0.72f)
+    )
+}

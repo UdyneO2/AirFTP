@@ -61,21 +61,23 @@ import kotlin.math.max
 @Composable
 fun AirCard(
     modifier: Modifier = Modifier,
-    radius: Dp = MotionTokens.OuterRadius,
+    radius: Dp = Dp.Unspecified,
     backgroundColor: Color = AirFtpTheme.colors.surface,
     borderColor: Color = AirFtpTheme.colors.border,
     elevation: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val layout = AirFtpTheme.layout
+    val actualRadius = if (radius == Dp.Unspecified) layout.outerRadius else radius
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(radius),
+        shape = RoundedCornerShape(actualRadius),
         color = backgroundColor,
         border = BorderStroke(MotionTokens.BorderWidth, borderColor),
         shadowElevation = elevation
     ) {
         Column(
-            modifier = Modifier.padding(MotionTokens.CardPadding),
+            modifier = Modifier.padding(layout.cardPadding),
             content = content
         )
     }

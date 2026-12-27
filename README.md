@@ -1,192 +1,52 @@
 # AirFTP
 
-Aplikasi Android untuk kirim file antar HP lewat Wi-Fi, sekaligus file manager dengan FTP dua panel.
-Folder `Android/data` dan `Android/obb` bisa dibuka lewat Shizuku, jadi tidak perlu root dan tidak
-perlu SAF.
+Aplikasi Android untuk kirim file antar HP lewat Wi-Fi, file manager, dan panel transfer dua arah. Akses `Android/data` dan `Android/obb` jalan lewat Shizuku, tanpa root dan tanpa SAF.
 
-Situs: [udyneo2.github.io/AirFTP](https://udyneo2.github.io/AirFTP/) (sumbernya di folder `docs/`).
-Rilis ada di [GitHub Releases](https://github.com/UdyneO2/AirFTP/releases), riwayat versi di
-[CHANGELOG.md](CHANGELOG.md).
+Situs: [udyneo2.github.io/AirFTP](https://udyneo2.github.io/AirFTP/) (sumber di folder `docs/`).
+Rilis APK ada di [GitHub Releases](https://github.com/UdyneO2/AirFTP/releases). Riwayat perubahan di [CHANGELOG.md](CHANGELOG.md).
 
 ## Fitur
 
-Yang sudah ada (`[x]`) dan yang mungkin dibuat (`[ ]`). Daftar `[ ]` baru ide, belum janji.
-
-Kirim dan terima
-- [x] Transfer antar-HP di Wi-Fi yang sama, dipasangkan dengan PIN 6 digit
-- [x] Kirim file maupun folder lengkap dengan isinya
-- [x] Saklar Terima ON/OFF; HP lain yang aktif muncul sendiri di daftar
-- [x] Progress langsung (persen, kecepatan, sisa waktu) dan bisa dibatalkan
-- [ ] Enkripsi transfer (TLS) supaya aman di jaringan umum
-- [x] Lanjutkan transfer yang terputus (otomatis menyambung lagi, sisa file disimpan sebagai `.afpart`)
-- [x] Pairing lewat QR: tampilkan QR di penerima, pindai dengan kamera apa pun (tanpa ketik PIN)
-- [x] Pemindai QR di dalam aplikasi (tombol Pindai QR)
-- [x] Kirim ke beberapa perangkat sekaligus (antrean berurutan, ulangi yang gagal)
-
-FTP dua panel
-- [x] Dua folder berdampingan dengan pintasan folder dan favorit sendiri
-- [x] Panel kanan bisa diarahkan ke HP lain yang sudah dipasangkan, salin ke dua arah
-- [x] Multi-pilih lewat geser di kolom kotak centang (FTP dan Lokal)
-- [x] Menu tekan-lama seperti klik kanan (salin, tempel, arsip, pasang, dll.)
-- [x] Tombol Kembali: naik folder, 2x untuk keluar
-
-File manager (tab Lokal)
-- [x] Salin, potong, tempel, hapus (ke tempat sampah), ubah nama, folder baru, properti, cari, urutkan
-- [x] Buka file, bagikan, pasang APK, ekstrak ZIP
-- [x] Akses cepat ke Download, DCIM, Pictures, Data, OBB, dan folder yang kamu sematkan
-- [x] Mode daftar dan grid, tab file manager sebagai chip, bilah aksi untuk item terpilih
-- [x] Buat arsip ZIP dari item terpilih
-- [x] Pratinjau gambar (zoom, geser, gambar berikutnya di folder yang sama)
-- [x] Pasang XAPK/APKS/APKM langsung dari file manager (OBB ikut disalin)
-
-Backup aplikasi
-- [x] Simpan beberapa aplikasi langsung jadi `.xapk` (manifest, ikon, base + split APK)
-- [x] OBB dan DATA game bisa ikut disertakan
-
-Tampilan dan pengaturan
-- [x] Tema Terang dan Gelap, tampilan bergaya iOS (bar bawah melayang, kartu berkelompok)
-- [x] Bahasa Indonesia dan Inggris, otomatis mengikuti bahasa sistem
-- [x] Riwayat perubahan ringkas dalam satu bagian lipat
-- [x] Cek pembaruan dari GitHub Release dengan catatan rilis, lalu pasang langsung
-- [x] Mode pasang APK: installer sistem atau Shizuku (senyap)
-- [x] Shizuku Legacy: jalur cadangan lewat Shizuku.Process bila bind service gagal
-- [ ] Bahasa lain beraksara Latin (Spanyol, Jerman, dll.)
-- [ ] Bahasa beraksara non-Latin (butuh font tambahan)
-
-Ada usul atau bug? Buka issue di repo.
-
-## Menambah bahasa
-
-Semua terjemahan ada di `app/src/main/cpp/i18n.cpp`. Teks sumbernya bahasa Indonesia; tiap bahasa
-punya satu tabel pasangan `{indonesia, terjemahan}`.
-
-1. Salin tabel `kEn`, ganti namanya (misal `kEs`), lalu terjemahkan kolom kedua. Teks tak ditemukan
-   akan tampil dalam bahasa Indonesia, jadi tabel boleh diisi bertahap.
-2. Daftarkan di `kLangs` dengan kode bahasa dan nama yang tampil, misalnya `{"es", "Espanol", kEs, sizeof(kEs) / sizeof(kEs[0])}`.
-3. Bahasa baru otomatis muncul di Pengaturan > Bahasa dan dipakai bila bahasa sistem cocok.
-
-Pola dengan `*` (misal `Pembaruan *`) menangkap bagian dinamis; di terjemahan ditulis `{1}`, `{2}`, dst.
-Untuk sekarang hanya aksara Latin, karena font bawaan antarmuka belum memuat aksara lain.
+- Transfer Wi-Fi antar perangkat di jaringan yang sama lewat PIN 6 digit atau QR portrait (`QrScannerActivity`).
+- Kirim file dan folder utuh ke beberapa perangkat secara berurutan, dengan tombol ulangi untuk yang gagal.
+- Transfer terputus disambung otomatis (`.afpart`).
+- File manager lokal dengan multi-pilih, bilah aksi batch (`Kirim Wi-Fi`, `Salin`, `Potong`, `ZIP`, `Hapus`), pencarian langsung, dan urutkan.
+- Dual-Pane untuk salin dua arah antar folder lokal dan perangkat remote, lengkap dengan bookmark cepat.
+- Buka semua jenis file (foto, video, audio, dokumen, arsip, kode) lewat `ShareProvider` dengan fallback MIME otomatis.
+- Pasang APK, XAPK, APKS, APKM (installer sistem atau Shizuku senyap) dan cadangkan aplikasi jadi `.xapk` (opsional OBB/data).
+- Antarmuka Jetpack Compose: pilihan gaya tema (`Modern`, `Material You` dinamis Android 12+, `Liquid Glass`), kerapatan layout (`Lega` / `Padat`), toggle blur, mode terang/gelap sekali tap, dan pratinjau langsung di Pengaturan.
+- Pembaruan langsung dari GitHub Releases.
 
 ## Persyaratan
 
-- Android 11 atau lebih baru (minSdk 30), target Android 15
-- [Shizuku](https://shizuku.rikka.app/) terpasang dan sedang berjalan (wireless debugging atau root)
-- Untuk Wi-Fi: dua perangkat di jaringan/hotspot yang sama, dan izin Perangkat di sekitar (Android 13+)
+- Android 11 atau lebih baru (`minSdk 30`, target Android 15).
+- [Shizuku](https://shizuku.rikka.app/) terpasang dan aktif (wireless debugging atau root).
+- Untuk kirim lewat Wi-Fi: dua perangkat di jaringan atau hotspot yang sama, dan izin Perangkat di sekitar (Android 13+).
 
-## Kredit dan sumber
+## Struktur proyek
 
-- [Dear ImGui](https://github.com/ocornut/imgui) oleh Omar Cornut, lisensi MIT. Dipakai untuk seluruh antarmuka.
-- [Shizuku](https://github.com/RikkaApps/Shizuku) dan Shizuku-API oleh RikkaApps, lisensi Apache 2.0. Dasar akses file tanpa root.
-- [ZXing](https://github.com/zxing/zxing) dan [zxing-android-embedded](https://github.com/journeyapps/zxing-android-embedded) oleh JourneyApps, lisensi Apache 2.0. Dipakai untuk pemindai QR.
-- [Source Sans 3](https://github.com/adobe-fonts/source-sans) oleh Adobe, lisensi SIL Open Font License 1.1 (berkas `app/src/main/assets/fonts/LICENSE-SourceSans3.txt`). Font antarmuka, dipakai tanpa diubah.
-- Android NSD (mDNS) untuk menemukan perangkat, GitHub Releases API untuk cek pembaruan.
-- Gaya visual terinspirasi iOS: bar bawah melayang, kartu berkelompok.
-- Dibuat dan dirawat oleh [UdyneO2](https://github.com/UdyneO2).
-
-## Lisensi
-
-AirFTP dirilis dengan [lisensi MIT](LICENSE): boleh dipakai, diubah, dan dibagikan, termasuk untuk keperluan
-komersial, selama pemberitahuan hak cipta dan teks lisensi disertakan. Perangkat lunak ini diberikan apa adanya,
-tanpa jaminan.
-
-Pustaka pihak ketiga tetap memakai lisensinya masing-masing: Dear ImGui (MIT), Shizuku dan Shizuku-API (Apache 2.0),
-ZXing dan zxing-android-embedded (Apache 2.0).
-
-## Cara pakai
-
-### File manager (tab Lokal)
-1. Buka AirFTP, pastikan status Shizuku hijau (ketuk **Hubungkan Shizuku** lalu izinkan jika perlu).
-2. Ketuk folder untuk masuk, atau pakai *Akses cepat* dan *Naik*. Ketuk kotak centang untuk memilih.
-3. **Tekan lama** item untuk membuka menu (Salin, Potong, Hapus, Pasang, Arsipkan, dll.). Pindah ke folder tujuan lalu pilih **Tempel**. **Hapus** memindahkan ke
-   `/sdcard/AirFTP/.Sampah` (bisa dimatikan di Pengaturan; isi `Android/data` dan `Android/obb` dihapus permanen).
-4. **Sematkan folder ini** menambahkan pintasan favorit. **Kirim** (di menu tekan-lama) memasukkan item terpilih ke daftar kirim Wi-Fi.
-
-### Backup APK ke XAPK
-1. Di tab Lokal ketuk **Backup APK**, pilih format (XAPK atau APK + split dalam folder).
-2. Centang aplikasi (*Tampilkan app sistem* bila perlu). Opsional: **Sertakan OBB** dan **Sertakan DATA game**.
-3. Ketuk **BACKUP ... KE XAPK**. Hasil di `/sdcard/AirFTP/XAPK` (ubah di Pengaturan).
-
-DATA bukan bagian standar XAPK; berkas disimpan di `Android/data/<paket>/` dalam arsip dan dicantumkan di
-`expansions` pada manifest. Batas ZIP 4 GB berlaku.
-
-### Transfer lewat Wi-Fi (tab Wi-Fi)
-1. **Izin**: bila status belum hijau, ketuk *Berikan izin / periksa ulang*.
-2. **Perangkat penerima**: nyalakan saklar **Terima**. Perangkat langsung terlihat aktif oleh perangkat lain;
-   layar menampilkan `IP:port` dan **PIN 6 digit**. Folder simpan default `/sdcard/AirFTP/Terima` (bisa diubah).
-3. **Perangkat pengirim**: bagian *Perangkat aktif* terisi otomatis (ketuk *Segarkan* atau *IP manual* bila
-   perlu). Ketuk perangkat, masukkan PIN (pairing).
-4. Tambahkan file/folder lewat *+ File / folder*, lalu **KIRIM SEKARANG**.
-
-Folder dikirim lengkap beserta isi dan subfolder. Jika nama file sudah ada di penerima, file baru
-disimpan dengan akhiran ` (1)`, ` (2)`, dan seterusnya (tidak menimpa).
-
-### FTP dua panel (tab FTP)
-1. Pilih panel (ketuk di dalamnya), lalu ketuk pintasan folder, *Naik*, atau ketuk folder untuk masuk.
-   *Simpan pintasan* menambah folder saat ini ke daftar pintasan favorit.
-2. Panel kanan: pilih *HP ini* atau nama perangkat yang sudah dipairing.
-3. Centang item di satu panel, lalu **Kiri >> Kanan** atau **Kiri << Kanan**. Salin/Pindah berlaku untuk
-   dua panel lokal; ke/dari perangkat lain hanya salin.
-4. Agar perangkat lain bisa menjelajah, di perangkat itu nyalakan Terima **dan** *Izinkan jelajah FTP*.
-
-## Keamanan
-
-- Pairing memakai PIN 6 digit acak per sesi; PIN tidak pernah dikirim, hanya bukti HMAC-SHA256 atas
-  nonce acak dari penerima.
-- Penerima berhenti otomatis setelah 5 kali PIN salah.
-- Path dari pengirim divalidasi (tidak boleh `..`, absolut, atau keluar dari folder tujuan).
-- Jelajah FTP dari perangkat lain hanya aktif bila saklar *Izinkan jelajah FTP* menyala, dibatasi ke `/sdcard`
-  (termasuk `Android/data` dan `Android/obb`), dan tetap butuh PIN. Nyalakan hanya untuk perangkat yang dipercaya.
-- **Data tidak dienkripsi** selama transfer; gunakan hanya di jaringan yang dipercaya.
-
-## Protokol singkat
-
-TCP, port acak (diumumkan lewat mDNS `_airftp._tcp` dan ditampilkan di layar).
-Server mengirim `MAGIC "AFT1" + versi (2) + nonce + nama`; klien membalas `mode + nama + HMAC`.
-Mode: 1 cek PIN, 2 kirim ke folder terima, 3 daftar folder, 4 ambil (pull), 5 kirim ke folder pilihan (push).
-Untuk mode 2/5 (dan 4 dengan arah terbalik), manifest (`jumlah, total, [path, isDir, ukuran]*`), konfirmasi penerima, aliran isi file
-berurutan, lalu ACK akhir. Seluruh jaringan dan file I/O berjalan di proses Shizuku (uid shell).
-
-## Troubleshooting
-
-| Masalah | Solusi |
-|---|---|
-| Perangkat tidak muncul di *Perangkat aktif* | Pastikan saklar Terima di penerima menyala, satu Wi-Fi, dan pakai *IP manual* |
-| Tetap tidak terhubung | Matikan *AP/Client isolation* di router, atau pakai hotspot salah satu HP |
-| `Shizuku belum berjalan` | Start Shizuku lewat app Shizuku (tombol *Buka app Shizuku*); AirFTP tersambung otomatis |
-| Bind service Shizuku gagal | Ketuk **Shizuku Legacy** (jalur Shizuku.Process, tanpa UserService) atau *Hubungkan Shizuku* untuk bind manual; tidak ada coba ulang otomatis |
-| Shizuku tidak merespons | Stop lalu Start Shizuku, ketuk *Hubungkan Shizuku* |
-| Daftar `Android/data` kosong | Pastikan izin Shizuku diberikan ke AirFTP |
-| Transfer terputus saat layar mati | Biarkan layar menyala (AirFTP menahan layar saat dibuka) |
+- `app/src/main/kotlin/com/udyneos/airftp/MainActivity.kt`: lifecycle, Shizuku, transfer, NSD, installer, dan pemilih file.
+- `app/src/main/kotlin/com/udyneos/airftp/QrScannerActivity.kt`: pemindai QR portrait berbasis Compose dan ZXing.
+- `app/src/main/kotlin/com/udyneos/airftp/ShareProvider.kt`: penyedia URI baca-saja dengan pemetaan MIME lengkap.
+- `app/src/main/kotlin/com/udyneos/airftp/FileService.kt`: layanan AIDL untuk operasi file, arsip, backup, dan instalasi lewat Shizuku.
+- `app/src/main/kotlin/com/udyneos/airftp/ui/`: seluruh layar, komponen, tema, ikon vektor, dan state bridge Compose.
+- `app/src/main/cpp/`: terjemahan i18n dan pustaka native pendukung.
 
 ## Build
 
-Repo ini tidak menyertakan Gradle wrapper. Pakai Gradle 8.9 atau lebih baru, atau jalankan `gradle wrapper` dulu.
+Build rilis berjalan lewat GitHub Actions (`.github/workflows/release.yml`). Untuk build lokal, buka proyek di Android Studio dengan JDK 17 dan Android SDK 35, lalu jalankan:
 
-```
+```bash
 gradle :app:assembleDebug
 ```
 
-Butuh JDK 17, Android SDK, NDK, dan CMake 3.22.1. Dear ImGui (v1.91.5) diunduh otomatis
-oleh CMake (`FetchContent`) saat build pertama, jadi butuh koneksi internet.
+## Kredit
 
-## Rilis otomatis (GitHub Actions)
+- [Shizuku](https://github.com/RikkaApps/Shizuku) (Apache 2.0)
+- [ZXing](https://github.com/zxing/zxing) dan [zxing-android-embedded](https://github.com/journeyapps/zxing-android-embedded) (Apache 2.0)
+- [Source Sans 3](https://github.com/adobe-fonts/source-sans) (SIL OFL 1.1)
+- Jetpack Compose dan Material 3
 
-Workflow `.github/workflows/release.yml` membangun APK **bertanda tangan** dan membuat GitHub Release.
+## Lisensi
 
-1. Buat keystore:
-   ```
-   keytool -genkeypair -v -keystore release.jks -alias airftp -keyalg RSA -keysize 2048 -validity 10000
-   base64 -w0 release.jks
-   ```
-2. Tambahkan secrets repo: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
-3. Rilis: `git tag v1.2 && git push origin v1.2` (atau jalankan manual dari tab Actions).
-
-`versionName` diambil dari nama tag, `versionCode` dari nomor run. Tag berisi `alpha`, `beta`, atau `rc`
-ditandai pre-release. Catatan rilis diambil dari bagian yang cocok di `CHANGELOG.md`.
-Jangan commit file `.jks` (sudah ada di `.gitignore`).
-
-## Situs GitHub Pages
-
-Halaman depan ada di `docs/` (HTML statis, tanpa build). Aktifkan di repo: Settings, Pages, Source
-"Deploy from a branch", Branch `main`, folder `/docs`. Tombol unduh membaca rilis terbaru lewat API GitHub.
+[MIT](LICENSE). Dibuat dan dirawat oleh [UdyneO2](https://github.com/UdyneO2).

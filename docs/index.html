@@ -10,8 +10,8 @@
 <meta property="og:image" content="img/icon.png">
 <link rel="icon" href="img/favicon.png">
 <style>
-:root{--bg:#f3f3f3;--surface:#fff;--fg:#1b1b1b;--muted:#4d4d4d;--border:#d0d0d0;--accent:#0078d4;--title:#0078d4;--on:#fff;--r:6px}
-@media (prefers-color-scheme:dark){:root{--bg:#1f1f1f;--surface:#2b2b2b;--fg:#f3f3f3;--muted:#c8c8c8;--border:#454545;--title:#141414;--accent:#4cc2ff;--on:#0b0b0b}}
+:root{--bg:#f3f3f3;--surface:#fff;--fg:#1b1b1b;--muted:#4d4d4d;--border:#d0d0d0;--accent:#0e7490;--title:#0e7490;--on:#fff;--r:6px}
+@media (prefers-color-scheme:dark){:root{--bg:#1f1f1f;--surface:#2b2b2b;--fg:#f3f3f3;--muted:#c8c8c8;--border:#454545;--title:#141414;--accent:#38bdf8;--on:#0b0b0b}}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 "Source Sans 3","Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
@@ -32,7 +32,7 @@ header.top nav a:hover{background:rgba(255,255,255,.15)}
 .icon{width:72px;height:72px;border-radius:22%;margin-bottom:16px;display:block;box-shadow:0 4px 16px rgba(0,0,0,.3)}
 .btns{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:30px}
 .btn{display:inline-block;padding:12px 20px;border-radius:var(--r);font-weight:600;text-decoration:none;border:1px solid rgba(255,255,255,.6);color:#fff}
-.btn.pri{background:#fff;color:#0058a0;border-color:#fff}
+.btn.pri{background:#fff;color:#0e7490;border-color:#fff}
 .btn:hover{filter:brightness(.95)}
 .hero .shot{display:flex;justify-content:center;gap:12px;align-items:flex-end}
 .phone{border-radius:22px 22px 0 0;border:6px solid #111;border-bottom:0;width:100%;max-width:230px;display:block;background:#000}
@@ -95,14 +95,14 @@ html[lang=en] [data-id]{display:none}
   <h2><span data-id>Fitur</span><span data-en>Features</span></h2>
   <p class="lead"><span data-id>Yang ada di aplikasi ini.</span><span data-en>What the app does.</span></p>
   <div class="grid">
-    <div class="card"><h3><span data-id>Kirim lewat Wi-Fi</span><span data-en>Send over Wi-Fi</span></h3><p><span data-id>Antar-HP di jaringan yang sama, dipasangkan dengan PIN 6 digit atau QR. File dan folder utuh, progres langsung.</span><span data-en>Phone to phone on the same network, paired by a 6-digit PIN or QR. Files and whole folders, live progress.</span></p></div>
+    <div class="card"><h3><span data-id>Kirim lewat Wi-Fi</span><span data-en>Send over Wi-Fi</span></h3><p><span data-id>Antar-HP di jaringan yang sama, dipasangkan lewat PIN 6 digit atau pemindai QR portrait. File dan folder utuh, progres langsung.</span><span data-en>Phone to phone on the same network, paired by a 6-digit PIN or QR. Files and whole folders, live progress.</span></p></div>
     <div class="card"><h3><span data-id>Banyak perangkat sekaligus</span><span data-en>Many devices at once</span></h3><p><span data-id>Centang beberapa HP, file dikirim berurutan dengan status tiap perangkat dan tombol ulangi yang gagal.</span><span data-en>Tick several phones; files go one after another with per-device status and a retry button.</span></p></div>
     <div class="card"><h3><span data-id>Lanjutkan yang terputus</span><span data-en>Resume interrupted transfers</span></h3><p><span data-id>Koneksi putus tidak mengulang dari nol: sisa file disimpan dan disambung otomatis.</span><span data-en>A dropped connection does not restart from zero: partial files are kept and resumed automatically.</span></p></div>
     <div class="card"><h3><span data-id>FTP dua panel</span><span data-en>Dual-pane FTP</span></h3><p><span data-id>Dua folder berdampingan, panel kanan bisa menunjuk HP lain. Salin dua arah dan multi-pilih dengan geser.</span><span data-en>Two folders side by side; the right pane can point at another phone. Two-way copy and drag multi-select.</span></p></div>
-    <div class="card"><h3><span data-id>File manager lengkap</span><span data-en>Full file manager</span></h3><p><span data-id>Salin, potong, tempel, arsip ZIP, pratinjau gambar, menu tekan-lama, dan banyak tab file manager.</span><span data-en>Copy, cut, paste, ZIP, image preview, long-press menu and multiple file manager tabs.</span></p></div>
+    <div class="card"><h3><span data-id>File manager dan semua format</span><span data-en>File manager and all formats</span></h3><p><span data-id>Multi-pilih, cari langsung, ekstrak ZIP, dan buka foto, video, audio, dokumen, serta kode dengan fallback otomatis.</span><span data-en>Multi-select, inline search, ZIP extract, and open photos, videos, audio, docs, and code with automatic fallback.</span></p></div>
     <div class="card"><h3><span data-id>APK, XAPK, backup</span><span data-en>APK, XAPK, backup</span></h3><p><span data-id>Pasang APK/XAPK/APKS/APKM langsung, atau cadangkan aplikasi jadi <code>.xapk</code> beserta OBB dan data.</span><span data-en>Install APK/XAPK/APKS/APKM directly, or back apps up as <code>.xapk</code> with OBB and data.</span></p></div>
     <div class="card"><h3><span data-id>Tanpa root</span><span data-en>No root</span></h3><p><span data-id>Shizuku membuka <code>Android/data</code> dan <code>Android/obb</code> tanpa SAF; ada jalur cadangan Shizuku Legacy.</span><span data-en>Shizuku opens <code>Android/data</code> and <code>Android/obb</code> without SAF, with a Shizuku Legacy fallback.</span></p></div>
-    <div class="card"><h3><span data-id>Terang, gelap, dua bahasa</span><span data-en>Light, dark, two languages</span></h3><p><span data-id>Tema terang dan gelap, Bahasa Indonesia dan Inggris mengikuti sistem, pembaruan langsung dari GitHub Releases.</span><span data-en>Light and dark themes, Indonesian and English following the system, updates straight from GitHub Releases.</span></p></div>
+    <div class="card"><h3><span data-id>Tema kustom dan blur</span><span data-en>Custom themes and blur</span></h3><p><span data-id>Pilihan Modern, Material You, dan Liquid Glass, kerapatan Lega/Padat, toggle blur, dan pratinjau langsung.</span><span data-en>Modern, Material You, and Liquid Glass presets, Comfortable/Compact layout, blur toggle, and live preview.</span></p></div>
   </div>
 </div></section>
 

@@ -1,7 +1,10 @@
 package com.udyneos.airftp.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,6 +37,7 @@ import com.udyneos.airftp.ui.AirFtpUiState
 import com.udyneos.airftp.ui.components.AirCard
 import com.udyneos.airftp.ui.components.PressableCardButton
 import com.udyneos.airftp.ui.components.SectionHeader
+import com.udyneos.airftp.ui.components.StatusPill
 import com.udyneos.airftp.ui.icons.AppIcons
 import com.udyneos.airftp.ui.theme.AirFtpTheme
 import com.udyneos.airftp.ui.theme.MotionTokens
@@ -42,6 +49,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = AirFtpTheme.colors
+    val layout = AirFtpTheme.layout
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -51,7 +59,7 @@ fun SettingsScreen(
             top = 12.dp,
             bottom = 104.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(MotionTokens.SectionGap)
+        verticalArrangement = Arrangement.spacedBy(layout.sectionGap)
     ) {
         item(key = "set_header") {
             Text(
@@ -61,17 +69,150 @@ fun SettingsScreen(
             )
         }
 
-        // Appearance
+        // Theme, Layout & Live Preview
         item(key = "set_appearance") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHeader(title = "Tampilan")
+                SectionHeader(title = "Tampilan & Tema")
                 AirCard {
+                    // Live preview mini-card
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(layout.innerRadius))
+                            .background(colors.background)
+                            .border(MotionTokens.BorderWidth, colors.border, RoundedCornerShape(layout.innerRadius))
+                            .padding(12.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Pratinjau",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.textPrimary
+                                )
+                                StatusPill(
+                                    label = "Aktif",
+                                    active = true,
+                                    accentColor = colors.success,
+                                    softBackground = colors.successSoft
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(MotionTokens.CompactRadius))
+                                    .background(colors.surface)
+                                    .border(MotionTokens.BorderWidth, colors.border, RoundedCornerShape(MotionTokens.CompactRadius))
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text(
+                                        text = when (state.themeStyle) {
+                                            "material_you" -> "Material You"
+                                            "liquid_glass" -> "Liquid Glass"
+                                            else -> "Modern"
+                                        },
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.textPrimary
+                                    )
+                                    Text(
+                                        text = if (state.compactLayout) "Layout Padat" else "Layout Lega",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.textSecondary
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(colors.primary)
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = "Tombol",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.onPrimary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Text(
+                        text = "Gaya Tema",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.textSecondary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = state.themeStyle == "modern",
+                            onClick = { actions.dispatch("THEME|modern") },
+                            label = { Text("Modern") }
+                        )
+                        FilterChip(
+                            selected = state.themeStyle == "material_you",
+                            onClick = { actions.dispatch("THEME|material_you") },
+                            label = { Text("Material You") }
+                        )
+                        FilterChip(
+                            selected = state.themeStyle == "liquid_glass",
+                            onClick = { actions.dispatch("THEME|liquid_glass") },
+                            label = { Text("Liquid Glass") }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Text(
+                        text = "Kerapatan Layout",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.textSecondary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = !state.compactLayout,
+                            onClick = { actions.dispatch("SET|compact|0") },
+                            label = { Text("Lega") }
+                        )
+                        FilterChip(
+                            selected = state.compactLayout,
+                            onClick = { actions.dispatch("SET|compact|1") },
+                            label = { Text("Padat") }
+                        )
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = colors.border)
+
                     SettingsToggleRow(
-                        icon = AppIcons.Eye,
+                        icon = AppIcons.Moon,
                         title = "Mode Gelap",
                         subtitle = "Tema gelap",
                         checked = state.dark,
                         onCheckedChange = { actions.dispatch("SET|theme|${if (it) 1 else 0}") }
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = colors.border)
+                    SettingsToggleRow(
+                        icon = AppIcons.Eye,
+                        title = "Efek Blur & Transparan",
+                        subtitle = "Matikan jika terasa berat di perangkat",
+                        checked = state.blurEnabled,
+                        onCheckedChange = { actions.dispatch("SET|blur|${if (it) 1 else 0}") }
                     )
                     HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = colors.border)
                     SettingsActionRow(

@@ -61,6 +61,17 @@ class ComposeUiBridge {
         }
     }
 
+
+    fun setAppearance(blurEnabled: Boolean, themeStyle: String, compactLayout: Boolean) {
+        _state.update {
+            it.copy(
+                blurEnabled = blurEnabled,
+                themeStyle = themeStyle,
+                compactLayout = compactLayout
+            )
+        }
+    }
+
     fun setAllowBrowse(allow: Boolean) {
         _state.update { it.copy(allowBrowse = allow) }
     }

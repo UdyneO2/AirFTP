@@ -86,6 +86,9 @@ class MainActivity : ComponentActivity() {
     @Volatile private var svc: IFileService? = null
 
     @Volatile private var dark = false
+    @Volatile private var blurEnabled = true
+    @Volatile private var themeStyle = "modern"
+    @Volatile private var compactLayout = false
     @Volatile private var showHidden = false
     @Volatile private var useTrash = true
     @Volatile private var instShizuku = false
@@ -518,6 +521,7 @@ class MainActivity : ComponentActivity() {
             }
 
             "SET" -> setPref(p[1], p[2] == "1")
+            "THEME" -> { themeStyle = p.getOrNull(1) ?: "modern"; prefs.edit().putString("themeStyle", themeStyle).apply(); pushSettings() }
             "LANG" -> { lang = (p.getOrNull(1) ?: "auto").take(8); prefs.edit().putString("lang", lang).apply(); pushSettings() }
             "SCAN_QR" -> scanQr()
             "HAPTIC" -> runOnUiThread { window.decorView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) }
@@ -1033,6 +1037,9 @@ class MainActivity : ComponentActivity() {
         myName = prefs.getString("devName", myName) ?: myName
         recvDir = prefs.getString("recvDir", recvDir) ?: recvDir
         allowBrowse = prefs.getBoolean("allowBrowse", false)
+        blurEnabled = prefs.getBoolean("blurEnabled", true)
+        themeStyle = prefs.getString("themeStyle", "modern") ?: "modern"
+        compactLayout = prefs.getBoolean("compactLayout", false)
         ui.setAllowBrowse(allowBrowse)
         pushSettings()
         fmPublish()
@@ -1047,13 +1054,17 @@ class MainActivity : ComponentActivity() {
 
     private fun tr(s: String): String = try { Native.tr(s) } catch (_: Throwable) { s }
 
-    private fun pushSettings() = ui.setSettings(
-        dark, showHidden, useTrash, xapkDir, myName, instShizuku, autoUpdate, lang, sysLang())
+    private fun pushSettings() {
+        ui.setSettings(dark, showHidden, useTrash, xapkDir, myName, instShizuku, autoUpdate, lang, sysLang())
+        ui.setAppearance(blurEnabled, themeStyle, compactLayout)
+    }
 
     private fun setPref(key: String, v: Boolean) {
         val e = prefs.edit()
         when (key) {
             "theme" -> { dark = v; e.putBoolean("dark", v) }
+            "blur" -> { blurEnabled = v; e.putBoolean("blurEnabled", v) }
+            "compact" -> { compactLayout = v; e.putBoolean("compactLayout", v) }
             "hidden" -> { showHidden = v; e.putBoolean("hidden", v) }
             "trash" -> { useTrash = v; e.putBoolean("trash", v) }
             "inst" -> { instShizuku = v; e.putBoolean("inst", v) }
@@ -1213,9 +1224,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun shareUri(f: File): Uri {
-        val rel = f.relativeTo(ShareProvider.root(this)).path.split("/")
+        val base = ShareProvider.root(this).canonicalFile
+        val target = f.canonicalFile
+        val relPath = if (target.path.startsWith(base.path)) {
+            target.relativeTo(base).path
+        } else {
+            target.name
+        }
         val b = Uri.Builder().scheme("content").authority("$packageName.share")
-        for (seg in rel) b.appendPath(seg)
+        for (seg in relPath.split("/").filter { it.isNotEmpty() }) b.appendPath(seg)
         return b.build()
     }
 
@@ -1344,12 +1361,45 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openFile(f: File) {
-        val uri = shareUri(f)
-        val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, ShareProvider.mimeOf(f.name))
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        i.clipData = ClipData.newRawUri(f.name, uri)
-        try { startActivity(i) }
-        catch (_: ActivityNotFoundException) { ui.log("ERR    tidak ada aplikasi untuk membuka ${f.name}") }
+        if (!f.exists() || !f.isFile) {
+            ui.log("ERR    file tidak ditemukan: ${f.name}")
+            return
+        }
+        val uri = try { shareUri(f) } catch (t: Throwable) {
+            ui.log("ERR    gagal membuka ${f.name}: ${t.message}")
+            return
+        }
+        val candidates = listOf(
+            ShareProvider.mimeOf(f.name),
+            ShareProvider.fallbackMimeOf(f.name),
+            "*/*"
+        ).distinct()
+        for (mime in candidates) {
+            val i = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, mime)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            i.clipData = ClipData.newRawUri(f.name, uri)
+            try {
+                startActivity(i)
+                return
+            } catch (_: ActivityNotFoundException) {
+                continue
+            } catch (_: Throwable) {
+                continue
+            }
+        }
+        try {
+            val chooser = Intent.createChooser(
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "*/*")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    .also { it.clipData = ClipData.newRawUri(f.name, uri) },
+                "Buka ${f.name}"
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(chooser)
+        } catch (t: Throwable) {
+            ui.log("ERR    tidak ada aplikasi untuk membuka ${f.name}")
+        }
     }
 
     private fun shareFiles(fs: List<File>) {
@@ -1387,16 +1437,30 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun systemInstall(f: File) {
-        if (!packageManager.canRequestPackageInstalls()) {
-            ui.log("Izinkan 'pasang aplikasi tak dikenal' untuk AirFTP, lalu pasang lagi")
-            try { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) } catch (_: Throwable) {}
-            return
+        try {
+            if (!f.exists() || !f.isFile || f.length() == 0L) {
+                ui.log("ERR    file APK tidak ditemukan atau rusak")
+                return
+            }
+            if (!packageManager.canRequestPackageInstalls()) {
+                ui.log("Izinkan 'pasang aplikasi tak dikenal' untuk AirFTP, lalu pasang lagi")
+                try {
+                    startActivity(
+                        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (_: Throwable) {}
+                return
+            }
+            val uri = shareUri(f)
+            val i = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            i.clipData = ClipData.newRawUri(f.name, uri)
+            startActivity(i)
+        } catch (t: Throwable) {
+            ui.log("ERR    gagal membuka installer: ${t.message}")
         }
-        val uri = shareUri(f)
-        val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        i.clipData = ClipData.newRawUri(f.name, uri)
-        try { startActivity(i) } catch (_: ActivityNotFoundException) { ui.log("ERR    installer sistem tidak ditemukan") }
     }
 
     private val updating = java.util.concurrent.atomic.AtomicBoolean(false)
