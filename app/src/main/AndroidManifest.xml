@@ -52,5 +52,10 @@
                 <data android:scheme="airftp" android:host="pair" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".QrScannerActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
     </application>
 </manifest>

@@ -332,14 +332,12 @@ class MainActivity : ComponentActivity() {
         pairFromUri(u)
     }
 
+    private val reqQr = 3001
+
     private fun scanQr() {
         try {
-            com.google.zxing.integration.android.IntentIntegrator(this)
-                .setDesiredBarcodeFormats(com.google.zxing.integration.android.IntentIntegrator.QR_CODE)
-                .setPrompt(tr("Arahkan kamera ke QR di perangkat penerima"))
-                .setBeepEnabled(false)
-                .setOrientationLocked(false)
-                .initiateScan()
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(this, QrScannerActivity::class.java), reqQr)
         } catch (t: Throwable) {
             ui.log("ERR pemindai QR gagal dibuka: ${t.message}")
         }
@@ -348,8 +346,13 @@ class MainActivity : ComponentActivity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        val text = com.google.zxing.integration.android.IntentIntegrator.parseActivityResult(requestCode, resultCode, data)?.contents
-            ?: return
+        val text = if (requestCode == reqQr) {
+            if (resultCode != RESULT_OK) return
+            data?.getStringExtra(QrScannerActivity.EXTRA_QR) ?: return
+        } else {
+            com.google.zxing.integration.android.IntentIntegrator.parseActivityResult(requestCode, resultCode, data)?.contents
+                ?: return
+        }
         val u = try { Uri.parse(text) } catch (_: Throwable) { null }
         if (u == null) { ui.log("ERR QR tidak valid"); return }
         pairFromUri(u)

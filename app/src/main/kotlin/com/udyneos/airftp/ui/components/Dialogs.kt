@@ -149,7 +149,12 @@ fun QrDisplayDialog(
 ) {
     val colors = AirFtpTheme.colors
     val payload = remember(address, pin) {
-        if (pin.isNotEmpty()) "airftp://pair?addr=$address&pin=$pin" else address
+        val sep = address.lastIndexOf(':')
+        if (pin.isNotEmpty() && sep > 0) {
+            val host = address.substring(0, sep)
+            val port = address.substring(sep + 1)
+            "airftp://pair?h=$host&p=$port&pin=$pin"
+        } else address
     }
 
     Dialog(onDismissRequest = onDismiss) {
